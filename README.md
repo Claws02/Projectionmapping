@@ -1,6 +1,6 @@
 # UM361X Projection Studio
 
-Last worked on: December 29, 2026
+Last worked on: December 30, 2026 (added the source parts, tests and first version to this repository)
 
 ## Run it
 1. Open `um361x-studio.html` in Chrome or Edge on the computer wired to the projector. Nothing to install.
@@ -13,10 +13,11 @@ The published page is a preview. It cannot open the second window or capture the
 ## Projector control (optional)
 `python um361x_bridge.py --projector <projector address>`, then press **NEC control** and type the pairing code it prints.
 Try it first with `--simulate`. Powering on over the network needs the projector's Standby Mode set to Network Standby.
+NEC control works when the studio is opened as a file. The bridge refuses pages served from a website, GitHub Pages included.
 The browser may ask to let the page reach this computer or your local network. Allow it.
 
 ## What was done
-- Rebuilt on WebGL2 on top of the first studio (`current-studio.html`, untouched). Old projects open, edited shaders kept.
+- Rebuilt on WebGL2 on top of the first studio (`first-version.html`, untouched). Old projects open, edited shaders kept.
 - 27 designs, exact 4-corner warp, curved mesh 3x3 to 6x6, feathered masks, snapping, magnifier, undo, camera trace.
 - Video with trim, rate and colour key, screen capture with crop, audio reaction, shader editor, cue deck, JSON save.
 - Python bridge for power, HDMI 1/2, AV mute, eco mode and lamp hours. Bytes checked against NEC's UM361X tables.
@@ -39,4 +40,9 @@ Not checked, needs the real setup:
 4. Possible: edge blending across two projectors, MIDI cues, a phone remote for the cue deck.
 
 ## Files
-`source/` holds the parts, `source/make.sh` joins them. `tests/` needs Node with jsdom, gl and @napi-rs/canvas.
+- `um361x-studio.html`: the studio, one file. `index.html` is the same file, so GitHub Pages can show it.
+- `um361x_bridge.py`: optional projector control.
+- `source/`: the parts. Edit these, then run `sh source/make.sh` to rebuild both HTML files.
+- `tests/`: needs Node and Python. Run `npm install` in that folder, then `xvfb-run -a npm test` on Linux.
+  `t6.js` tests the control panel and needs `python um361x_bridge.py --simulate` running and `SITE=http://localhost`.
+- `first-version.html`: the original studio, unchanged.

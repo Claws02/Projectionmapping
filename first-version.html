@@ -1,0 +1,2418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UM361X Projection Mapping Studio</title>
+<style>
+  :root {
+    --bg-app: #0a0b0e;
+    --bg-panel: #12141a;
+    --bg-card: #1a1d25;
+    --bg-hover: #242936;
+    --border: #282d3b;
+    --text-main: #eef1f7;
+    --text-muted: #8b94a8;
+    --accent: #3b82f6;
+    --accent-hover: #2563eb;
+    --accent-soft: rgba(59, 130, 246, 0.16);
+    --mask-color: #f43f5e;
+    --mask-soft: rgba(244, 63, 94, 0.16);
+    --ok: #10b981;
+    --ok-soft: rgba(16, 185, 129, 0.16);
+    --radius: 10px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg-app);
+    color: var(--text-main);
+    font-family: var(--font);
+    font-size: 13px;
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Pure Output Window Mode (#output) — ZERO designer UI */
+  body.output-window {
+    background: #000;
+  }
+  body.output-window .app { display: none !important; }
+  .output-stage {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #000;
+    align-items: center;
+    justify-content: center;
+  }
+  body.output-window .output-stage { display: flex; }
+  #outGlCanvas {
+    display: block;
+    background: #000;
+  }
+  .output-hint {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(12, 14, 20, 0.78);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #e2e8f0;
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 99px;
+    backdrop-filter: blur(8px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.35s;
+  }
+  body.output-window.show-hint .output-hint { opacity: 0.92; }
+
+  /* Main Editor Layout */
+  .app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+  }
+
+  .topbar {
+    height: 50px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    gap: 8px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13.5px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .brand-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .live-pill.connected {
+    background: var(--ok-soft);
+    border-color: rgba(16, 185, 129, 0.45);
+    color: #6ee7b7;
+  }
+  .live-pill .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor;
+  }
+
+  .toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+
+  .btn {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.14s, border-color 0.14s, transform 0.08s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg-hover); border-color: #3d4559; }
+  .btn:active { transform: scale(0.97); }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn.success {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.5);
+    color: #6ee7b7;
+  }
+  .btn.success:hover { background: rgba(16, 185, 129, 0.28); }
+  .btn.danger { color: #fda4af; border-color: rgba(244,63,94,0.35); }
+  .btn.danger:hover { background: rgba(244,63,94,0.18); }
+  .btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #93c5fd;
+  }
+  .btn.mask-btn.active {
+    background: var(--mask-soft);
+    border-color: var(--mask-color);
+    color: #fda4af;
+  }
+  .btn.sm { padding: 4px 8px; font-size: 11.5px; }
+
+  select, input[type="text"], input[type="number"], textarea {
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    font-family: inherit;
+    font-size: 12px;
+    border-radius: 6px;
+    padding: 5px 8px;
+    outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+
+  /* Workspace */
+  .workspace {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+  }
+
+  .sidebar {
+    width: 264px;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    overflow: hidden;
+    z-index: 10;
+  }
+  .sidebar.right {
+    width: 316px;
+    border-right: none;
+    border-left: 1px solid var(--border);
+  }
+  .sidebar-header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .sidebar-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Clean Live Output Mini-Monitor */
+  .monitor-card {
+    background: #050608;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .monitor-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  .monitor-head .tag {
+    color: #6ee7b7;
+    font-weight: 600;
+  }
+  #previewCanvas {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #000;
+    border-radius: 5px;
+    border: 1px solid rgba(255,255,255,0.08);
+    display: block;
+  }
+
+  /* Layer List */
+  .layer-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .layer-item:hover { background: var(--bg-hover); }
+  .layer-item.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .layer-item.mask-item.selected {
+    border-color: var(--mask-color);
+    background: var(--mask-soft);
+  }
+  .layer-swatch {
+    width: 10px; height: 10px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+  .layer-info { flex: 1; min-width: 0; }
+  .layer-name {
+    font-weight: 500;
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .layer-meta {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+  .layer-actions { display: flex; gap: 2px; }
+  .mini-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 3px 5px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  .mini-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-main); }
+  .mini-btn.off { opacity: 0.35; }
+
+  /* Room Layout Chips */
+  .preset-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  /* Stage */
+  .stage-wrap {
+    flex: 1;
+    min-width: 0;
+    background: radial-gradient(circle at center, #141720 0%, #090a0d 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 18px;
+  }
+  .stage-frame {
+    position: relative;
+    background: #000;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.12), 0 24px 60px rgba(0,0,0,0.75);
+    overflow: hidden;
+    touch-action: none;
+  }
+  #glCanvas, #overlayCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #overlayCanvas { cursor: crosshair; }
+
+  .stage-hud {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    display: flex;
+    gap: 7px;
+    align-items: center;
+    pointer-events: none;
+    z-index: 5;
+    flex-wrap: wrap;
+  }
+  .hud-pill {
+    background: rgba(12, 13, 16, 0.84);
+    border: 1px solid rgba(255,255,255,0.12);
+    backdrop-filter: blur(6px);
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 99px;
+  }
+  .hud-pill strong { color: var(--text-main); font-weight: 500; }
+
+  /* Inspector */
+  .section-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .section-title {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .field label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+  }
+  .field label span { color: var(--text-main); font-family: var(--mono); font-size: 11px; }
+
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  input[type="color"] {
+    width: 34px; height: 26px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: transparent;
+    cursor: pointer;
+    padding: 1px;
+  }
+
+  /* Design Gallery Grid */
+  .design-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .design-card {
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 5px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    transition: border-color 0.14s, transform 0.1s, background 0.14s;
+    text-align: center;
+  }
+  .design-card:hover { background: var(--bg-hover); border-color: #475569; }
+  .design-card.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .design-thumb {
+    width: 100%;
+    height: 28px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .design-label {
+    font-size: 10.5px;
+    line-height: 1.15;
+    color: var(--text-main);
+    font-weight: 500;
+  }
+
+  .code-editor {
+    width: 100%;
+    min-height: 118px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.42;
+    resize: vertical;
+    background: #090a0e;
+    color: #c7d2fe;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  .shader-status {
+    font-size: 11px;
+    font-family: var(--mono);
+    padding: 5px 7px;
+    border-radius: 6px;
+    display: none;
+    word-break: break-word;
+  }
+  .shader-status.ok { display: block; background: rgba(16,185,129,0.14); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+  .shader-status.err { display: block; background: rgba(244,63,94,0.14); color: #fda4af; border: 1px solid rgba(244,63,94,0.3); }
+
+  .pin-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .pin-box {
+    background: var(--bg-app);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 7px;
+    font-size: 10.5px;
+    font-family: var(--mono);
+    color: var(--text-muted);
+  }
+  .pin-box strong { color: var(--text-main); display: block; margin-bottom: 1px; font-family: var(--font); font-size: 10px; }
+
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+  .toggle-row input { accent-color: var(--accent); cursor: pointer; }
+
+  /* Fullscreen Presentation Mode */
+  body.presenting .topbar,
+  body.presenting .sidebar,
+  body.presenting .stage-hud { display: none !important; }
+  body.presenting .stage-wrap { padding: 0; background: #000; }
+  body.presenting .stage-frame { box-shadow: none; }
+  body.presenting #overlayCanvas { cursor: none; }
+
+  .present-exit {
+    display: none;
+    position: fixed;
+    top: 12px; right: 12px;
+    z-index: 999;
+    background: rgba(15, 17, 23, 0.78);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,0.22);
+    backdrop-filter: blur(8px);
+    padding: 7px 12px;
+    border-radius: 99px;
+    font-size: 12px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  body.presenting .present-exit { display: block; }
+  body.presenting .present-exit:hover,
+  body.presenting.mouse-moved .present-exit { opacity: 0.92; }
+
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #1e2430;
+    color: #fff;
+    border: 1px solid #394155;
+    padding: 8px 14px;
+    border-radius: 99px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 1000;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .mobile-toggles { display: none; gap: 4px; }
+  @media (max-width: 1060px) {
+    .hide-sm { display: none; }
+    .mobile-toggles { display: flex; }
+    .sidebar {
+      position: absolute;
+      top: 0; bottom: 0; left: 0;
+      transform: translateX(-100%);
+      transition: transform 0.2s ease;
+      box-shadow: 12px 0 32px rgba(0,0,0,0.65);
+    }
+    .sidebar.right {
+      left: auto; right: 0;
+      transform: translateX(100%);
+      box-shadow: -12px 0 32px rgba(0,0,0,0.65);
+    }
+    .sidebar.open { transform: translateX(0); }
+  }
+</style>
+</head>
+<body>
+
+<!-- PURE PROJECTOR OUTPUT WINDOW (ZERO EDITOR UI) -->
+<div class="output-stage" id="outputStage">
+  <canvas id="outGlCanvas"></canvas>
+  <div class="output-hint">NEC UM361X Live Output · Double-click or press F for fullscreen · Zero UI</div>
+</div>
+
+<!-- DESIGNER STUDIO WINDOW -->
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>UM361X Studio</span>
+      <span class="live-pill" id="livePill"><span class="dot"></span><span id="liveText">Single Screen</span></span>
+    </div>
+
+    <div class="toolbar-group">
+      <button class="btn" id="btnAddQuad" title="Add a 4-corner mapped quad">+ Quad</button>
+      <button class="btn mask-btn" id="btnAddMask" title="Add a blackout polygon mask">+ Mask</button>
+      <button class="btn active" id="btnSnap" title="Snap pins to grid and nearby corners (S)">Snap</button>
+      <button class="btn active" id="btnGrid" title="Toggle editor grid (G)">Grid</button>
+      <button class="btn" id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+      <button class="btn" id="btnRedo" title="Redo (Ctrl+Y)">↷</button>
+      <button class="btn" id="btnBlackout" title="Instant blackout shutter (B)">Blackout</button>
+    </div>
+
+    <div class="toolbar-group">
+      <select id="aspectSelect" title="NEC UM361X Aspect Ratio">
+        <option value="4:3">UM361X 4:3 (1024×768)</option>
+        <option value="16:9">UM361X 16:9 (1024×576)</option>
+        <option value="fill">Fill Window</option>
+      </select>
+      <button class="btn hide-sm" id="btnExport" title="Save project JSON">Save</button>
+      <button class="btn hide-sm" id="btnImport" title="Load project JSON">Load</button>
+      <input type="file" id="projectFileInput" accept=".json" style="display:none">
+      <div class="mobile-toggles">
+        <button class="btn sm" id="btnToggleLeft">Layers</button>
+        <button class="btn sm" id="btnToggleRight">Designs</button>
+      </div>
+      <button class="btn success" id="btnProjectorWin" title="Open clean UI-free projector window to drag onto your NEC UM361X">Projector Output ↗</button>
+      <button class="btn primary" id="btnPresent" title="Fullscreen this window (F)">Present (F)</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="leftSidebar">
+      <div class="sidebar-header">
+        <span>Surfaces &amp; Masks</span>
+        <span id="layerCount">0</span>
+      </div>
+      <div class="sidebar-body">
+        <!-- Live Clean Output Mini-Monitor -->
+        <div class="monitor-card">
+          <div class="monitor-head">
+            <span>Projector View (No UI)</span>
+            <span class="tag">LIVE</span>
+          </div>
+          <canvas id="previewCanvas"></canvas>
+          <label class="toggle-row" title="Show only a tiny pinpoint dot on the projector while dragging a corner">
+            <span>Laser dot while dragging</span>
+            <input type="checkbox" id="chkLaserDot">
+          </label>
+        </div>
+
+        <div id="layerList" style="display:flex; flex-direction:column; gap:6px;"></div>
+
+        <!-- Room Presets -->
+        <div class="section-card" style="margin-top:auto;">
+          <div class="section-title">Quick Room Layouts</div>
+          <div class="preset-row">
+            <button class="btn sm" data-room="wall">Single Wall</button>
+            <button class="btn sm" data-room="corner">2-Wall Corner</button>
+            <button class="btn sm" data-room="triptych">3-Panel Stage</button>
+            <button class="btn sm" data-room="doorway">Wall + Door</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Fluid Canvas -->
+    <main class="stage-wrap" id="stageWrap">
+      <div class="stage-frame" id="stageFrame">
+        <canvas id="glCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+      </div>
+      <div class="stage-hud">
+        <div class="hud-pill" id="hudRes"><strong>1024×768</strong> · 4:3 Native</div>
+        <div class="hud-pill" id="hudFps"><strong>60</strong> FPS</div>
+        <div class="hud-pill" id="hudSelection">Selected: <strong>Left Wall</strong></div>
+      </div>
+    </main>
+
+    <!-- Right Sidebar: Design Gallery & Inspector -->
+    <aside class="sidebar right" id="rightSidebar">
+      <div class="sidebar-header">
+        <span>Design &amp; Inspector</span>
+        <span id="inspectorType">QUAD</span>
+      </div>
+      <div class="sidebar-body" id="inspectorBody"></div>
+    </aside>
+  </div>
+</div>
+
+<button class="present-exit" id="btnExitPresent">Exit Presentation (Esc)</button>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const IS_OUTPUT_WINDOW = window.location.hash === '#output';
+  const CHANNEL_NAME = 'um361x_live_sync_v2';
+  let channel = null;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') channel = new BroadcastChannel(CHANNEL_NAME);
+  } catch { /* ignore */ }
+
+  /* ================= 15 SIMPLE, STRIKING DESIGNS (GLSL) ================= */
+  const SHADER_PRESETS = {
+    aurora: {
+      name: 'Aurora Silk',
+      thumb: 'linear-gradient(135deg, #061326 0%, #0ea5e9 45%, #34d399 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float t = u_time * u_speed * 0.65;
+  float wave1 = sin(uv.x * 3.5 * u_scale + t) * 0.18 + 0.52;
+  float wave2 = cos(uv.x * 2.2 * u_scale - t * 0.8) * 0.22 + 0.45;
+  float band1 = exp(-pow((uv.y - wave1) * 4.5, 2.0));
+  float band2 = exp(-pow((uv.y - wave2) * 3.8, 2.0));
+  vec3 c2 = vec3(u_color.b, u_color.r * 0.7 + 0.3, u_color.g * 0.9 + 0.1);
+  vec3 col = vec3(0.02, 0.03, 0.07) + u_color * band1 * 0.95 + c2 * band2 * 0.75;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    outline: {
+      name: 'Neon Edge Trace',
+      thumb: 'linear-gradient(135deg, #080a10 0%, #080a10 70%, #38bdf8 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float d = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+  float edge = smoothstep(0.035 / u_scale, 0.0, d);
+  float inner = smoothstep(0.014, 0.0, abs(d - 0.08));
+  float perim = (uv.y < 0.5) ? (uv.x < 0.5 ? uv.x + uv.y : 1.0 + uv.y) : (uv.x > 0.5 ? 2.0 + (1.0 - uv.x) : 3.0 + (1.0 - uv.y));
+  float chase = 0.45 + 0.55 * sin(perim * 4.0 * u_scale - u_time * u_speed * 3.2);
+  vec3 col = u_color * (edge * (0.65 + 0.55 * chase) + inner * 0.35);
+  col += vec3(1.0) * smoothstep(0.012 / u_scale, 0.0, d) * chase * 0.65;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    rings: {
+      name: 'Breath Rings',
+      thumb: 'radial-gradient(circle, #38bdf8 0%, #0f172a 45%, #38bdf8 70%, #020617 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float r = length(uv - 0.5);
+  float wave = sin(r * 22.0 * u_scale - u_time * u_speed * 2.8);
+  float ring = smoothstep(0.72, 0.98, wave) * smoothstep(0.72, 0.08, r);
+  vec3 col = vec3(0.01, 0.015, 0.03) + u_color * ring * 1.15;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    tunnel: {
+      name: '3D Frame Tunnel',
+      thumb: 'repeating-linear-gradient(0deg, #0ea5e9 0px, #020617 5px, #0ea5e9 10px)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec2 p = (uv - 0.5) * 2.0;
+  float d = max(abs(p.x), abs(p.y));
+  float depth = 0.35 / (d + 0.04);
+  float rings = smoothstep(0.55, 0.95, sin(depth * 5.0 * u_scale - u_time * u_speed * 4.5));
+  vec3 col = mix(vec3(0.02, 0.03, 0.06), u_color * 1.25, rings) * smoothstep(0.02, 0.3, d);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    stars: {
+      name: 'Starfield Drift',
+      thumb: 'radial-gradient(circle at 25% 35%, #fff 1px, transparent 2px), radial-gradient(circle at 70% 60%, #93c5fd 1.5px, transparent 2.5px), #050711',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec3 col = vec3(0.01, 0.015, 0.04);
+  for (int i = 0; i < 2; i++) {
+    float layer = float(i + 1);
+    vec2 p = uv * (10.0 * layer * u_scale) + vec2(u_time * u_speed * 0.15 * layer, u_time * u_speed * 0.08 * layer);
+    vec2 id = floor(p); vec2 gv = fract(p) - 0.5;
+    float rnd = hash(id + layer * 17.0);
+    if (rnd > 0.65) {
+      vec2 offs = vec2(hash(id + 3.1) - 0.5, hash(id + 8.7) - 0.5) * 0.65;
+      float d = length(gv - offs);
+      float twinkle = 0.55 + 0.45 * sin(u_time * u_speed * 3.0 + rnd * 30.0);
+      float star = smoothstep(0.14 / layer, 0.01, d) * twinkle;
+      col += mix(vec3(1.0), u_color, 0.45) * star;
+    }
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    sunset: {
+      name: 'Synth Sunset',
+      thumb: 'linear-gradient(180deg, #1e1b4b 0%, #db2777 52%, #f59e0b 65%, #090617 66%, #3b0764 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float horiz = 0.56;
+  vec3 col;
+  if (uv.y < horiz) {
+    float skyT = uv.y / horiz;
+    col = mix(vec3(0.06, 0.04, 0.18), u_color * 0.85 + vec3(0.35, 0.08, 0.25), skyT);
+    vec2 sunP = uv - vec2(0.5, horiz - 0.14);
+    float sun = smoothstep(0.20, 0.192, length(sunP));
+    float stripe = step(0.15, fract(uv.y * 24.0 - u_time * u_speed * 0.35));
+    float cut = (uv.y > horiz - 0.12) ? stripe : 1.0;
+    vec3 sunCol = mix(vec3(1.0, 0.92, 0.35), vec3(1.0, 0.25, 0.55), clamp((uv.y - 0.22) * 3.0, 0.0, 1.0));
+    col = mix(col, sunCol, sun * cut);
+  } else {
+    float z = (uv.y - horiz) + 0.04;
+    float gx = abs(fract((uv.x - 0.5) / z * 0.55 * u_scale) - 0.5);
+    float gz = abs(fract(0.35 / z - u_time * u_speed * 0.7) - 0.5);
+    float grid = smoothstep(0.08, 0.0, min(gx, gz));
+    col = mix(vec3(0.03, 0.01, 0.08), u_color * 1.3, grid * smoothstep(0.0, 0.12, z));
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    sweep: {
+      name: 'Light Sweep',
+      thumb: 'linear-gradient(125deg, #090a0f 30%, #ffffff 50%, #090a0f 70%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float pos = fract((uv.x * 0.75 + uv.y * 0.45) * u_scale - u_time * u_speed * 0.38);
+  float beam = exp(-pow((pos - 0.5) * 9.0, 2.0));
+  vec3 col = u_color * (0.06 + beam * 1.1) + vec3(1.0) * pow(beam, 4.0) * 0.45;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    caustics: {
+      name: 'Water Caustics',
+      thumb: 'radial-gradient(circle at 40% 40%, #7dd3fc 0%, #0284c7 45%, #082f49 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec2 st = uv * 4.5 * u_scale; vec2 i_st = floor(st); vec2 f_st = fract(st);
+  float m_dist = 1.0; float t = u_time * u_speed * 0.9;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 n = vec2(float(x), float(y));
+      vec2 pt = 0.5 + 0.45 * sin(t + 6.2831 * hash2(i_st + n));
+      m_dist = min(m_dist, length(n + pt - f_st));
+    }
+  }
+  vec3 col = mix(u_color * 0.12, u_color * 1.35 + vec3(0.22), pow(clamp(m_dist, 0.0, 1.0), 2.2));
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    bokeh: {
+      name: 'Floating Bokeh',
+      thumb: 'radial-gradient(circle at 30% 40%, #fbbf24 0%, transparent 45%), radial-gradient(circle at 75% 65%, #f472b6 0%, transparent 50%), #0d0b14',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec3 col = u_color * 0.06;
+  float t = u_time * u_speed * 0.5;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    vec2 center = vec2(0.5 + 0.36 * sin(t * (0.7 + fi * 0.13) + fi * 1.9),
+                       0.5 + 0.36 * cos(t * (0.6 + fi * 0.11) + fi * 2.4));
+    float r = (0.09 + 0.04 * sin(fi * 3.1)) / u_scale;
+    float d = length(uv - center);
+    float orb = smoothstep(r, r * 0.35, d) * 0.45;
+    vec3 tint = mix(u_color, vec3(1.0, 0.85, 0.65), mod(fi, 2.0) * 0.5);
+    col += tint * orb;
+  }
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    lava: {
+      name: 'Lava Blobs',
+      thumb: 'radial-gradient(circle at 35% 50%, #f97316 0%, #9a3412 45%, #1c0a05 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float t = u_time * u_speed * 0.7;
+  float field = 0.0;
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    vec2 c = vec2(0.5 + 0.32 * sin(t * 0.8 + fi * 1.4), 0.5 + 0.32 * cos(t * 0.65 + fi * 2.1));
+    field += (0.022 / u_scale) / (dot(uv - c, uv - c) + 0.008);
+  }
+  float blob = smoothstep(1.3, 1.75, field);
+  vec3 col = mix(u_color * 0.1, u_color * 1.2 + vec3(0.25, 0.12, 0.05), blob);
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    breathgrid: {
+      name: 'Minimal Grid',
+      thumb: 'linear-gradient(90deg, rgba(255,255,255,0.2) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.2) 1px, transparent 1px), #090d16',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float cells = floor(8.0 * u_scale);
+  vec2 g = abs(fract(uv * cells - 0.5) - 0.5);
+  float line = smoothstep(0.05, 0.015, min(g.x, g.y));
+  float wave = 0.45 + 0.55 * sin(uv.x * 5.0 + uv.y * 3.0 - u_time * u_speed * 2.2);
+  vec3 col = vec3(0.01, 0.015, 0.025) + u_color * line * wave;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    plasma: {
+      name: 'Neon Plasma',
+      thumb: 'linear-gradient(135deg, #a855f7 0%, #3b82f6 50%, #22c55e 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float t = u_time * u_speed;
+  vec2 p = (uv - 0.5) * 4.0 * u_scale;
+  float v = sin(p.x + t) + sin(p.y * 1.4 - t * 0.8) + sin((p.x + p.y) * 0.9 + t * 1.1) + sin(length(p) * 2.2 - t * 1.4);
+  vec3 col = 0.5 + 0.5 * cos(v * 1.2 + vec3(0.0, 2.0, 4.0) + u_color * 3.14);
+  gl_FragColor = vec4(col, u_opacity);
+}`
+    },
+    scanlines: {
+      name: 'Laser Scan',
+      thumb: 'linear-gradient(180deg, #090b10 40%, #22d3ee 50%, #090b10 60%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float t = u_time * u_speed;
+  float beamY = smoothstep(0.06, 0.0, abs(uv.y - fract(t * 0.35)));
+  float beamX = smoothstep(0.06, 0.0, abs(uv.x - fract(-t * 0.25)));
+  float scan = 0.82 + 0.18 * sin(uv.y * 120.0 * u_scale);
+  vec3 base = u_color * (0.14 + 0.86 * (beamY + beamX)) * scan;
+  gl_FragColor = vec4(clamp(base, 0.0, 1.0), u_opacity);
+}`
+    },
+    ambient: {
+      name: 'Ambient Lamp',
+      thumb: 'radial-gradient(circle, #fde68a 0%, #f59e0b 55%, #451a03 100%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float d = length(uv - 0.5);
+  float glow = smoothstep(0.85, 0.0, d);
+  float breathe = 0.92 + 0.08 * sin(u_time * u_speed * 1.2);
+  vec3 col = u_color * (0.35 + 0.75 * glow) * breathe;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_opacity);
+}`
+    },
+    grid: {
+      name: 'Calibration Card',
+      thumb: 'linear-gradient(45deg, #1e293b 25%, #38bdf8 25%, #38bdf8 27%, #1e293b 27%)',
+      code: `precision mediump float;
+varying vec2 v_canvasPos;
+uniform mat3 u_invH; uniform float u_time, u_speed, u_scale, u_opacity; uniform vec3 u_color;
+void main() {
+  vec3 h = u_invH * vec3(v_canvasPos, 1.0); vec2 uv = h.xy / h.z;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  float cells = floor(6.0 * u_scale);
+  vec2 g = abs(fract(uv * cells - 0.5) - 0.5) / (0.045 * u_scale);
+  float line = 1.0 - min(min(g.x, g.y), 1.0);
+  float border = step(uv.x, 0.015) + step(0.985, uv.x) + step(uv.y, 0.015) + step(0.985, uv.y);
+  float diag = smoothstep(0.012, 0.0, abs(uv.x - uv.y)) + smoothstep(0.012, 0.0, abs(uv.x - (1.0 - uv.y)));
+  float ring = smoothstep(0.012, 0.0, abs(length(uv - 0.5) - 0.32));
+  vec3 col = mix(vec3(0.05, 0.07, 0.11), u_color, clamp(line * 0.55 + diag * 0.35 + ring * 0.9, 0.0, 1.0));
+  col = mix(col, vec3(1.0), clamp(border, 0.0, 1.0));
+  gl_FragColor = vec4(col, u_opacity);
+}`
+    }
+  };
+
+  const VERTEX_SHADER = `
+    attribute vec2 a_pos;
+    varying vec2 v_canvasPos;
+    void main() {
+      v_canvasPos = a_pos;
+      vec2 clip = vec2(a_pos.x * 2.0 - 1.0, 1.0 - a_pos.y * 2.0);
+      gl_Position = vec4(clip, 0.0, 1.0);
+    }
+  `;
+
+  const TEXTURE_FRAG_SHADER = `
+    precision mediump float;
+    varying vec2 v_canvasPos;
+    uniform mat3 u_invH;
+    uniform sampler2D u_tex;
+    uniform float u_opacity;
+    void main() {
+      vec3 h = u_invH * vec3(v_canvasPos, 1.0);
+      vec2 uv = h.xy / h.z;
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+      vec4 c = texture2D(u_tex, uv);
+      gl_FragColor = vec4(c.rgb, c.a * u_opacity);
+    }
+  `;
+
+  const MASK_FRAG_SHADER = `
+    precision mediump float;
+    void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); }
+  `;
+
+  const DOT_FRAG_SHADER = `
+    precision mediump float;
+    void main() { gl_FragColor = vec4(1.0, 1.0, 1.0, 0.95); }
+  `;
+
+  /* ================= STATE & UNDO/REDO ================= */
+  const STORAGE_KEY = 'um361x_studio_state_v2';
+  let nextId = 1;
+
+  function makeQuad(name, points, preset = 'aurora', color = '#38bdf8') {
+    const p = SHADER_PRESETS[preset] ? preset : 'aurora';
+    return {
+      id: 'q_' + (nextId++),
+      type: 'quad',
+      name,
+      visible: true,
+      locked: false,
+      points,
+      sourceType: 'shader',
+      shaderPreset: p,
+      customGlsl: SHADER_PRESETS[p].code,
+      speed: 1.0,
+      scale: 1.0,
+      opacity: 1.0,
+      color,
+      mediaName: '',
+      videoPaused: false,
+      videoRate: 1.0
+    };
+  }
+
+  function makeMask(name, points) {
+    return {
+      id: 'm_' + (nextId++),
+      type: 'mask',
+      name,
+      visible: true,
+      locked: false,
+      points
+    };
+  }
+
+  function buildRoomLayout(kind) {
+    nextId = 1;
+    if (kind === 'wall') {
+      return [
+        makeQuad('Full Wall', [
+          { x: 0.06, y: 0.08 }, { x: 0.94, y: 0.08 },
+          { x: 0.94, y: 0.92 }, { x: 0.06, y: 0.92 }
+        ], 'aurora', '#38bdf8')
+      ];
+    }
+    if (kind === 'triptych') {
+      return [
+        makeQuad('Left Panel', [
+          { x: 0.05, y: 0.14 }, { x: 0.31, y: 0.10 },
+          { x: 0.31, y: 0.90 }, { x: 0.05, y: 0.86 }
+        ], 'outline', '#38bdf8'),
+        makeQuad('Center Stage', [
+          { x: 0.34, y: 0.08 }, { x: 0.66, y: 0.08 },
+          { x: 0.66, y: 0.92 }, { x: 0.34, y: 0.92 }
+        ], 'rings', '#a855f7'),
+        makeQuad('Right Panel', [
+          { x: 0.69, y: 0.10 }, { x: 0.95, y: 0.14 },
+          { x: 0.95, y: 0.86 }, { x: 0.69, y: 0.90 }
+        ], 'outline', '#38bdf8')
+      ];
+    }
+    if (kind === 'doorway') {
+      return [
+        makeQuad('Main Wall', [
+          { x: 0.06, y: 0.08 }, { x: 0.94, y: 0.08 },
+          { x: 0.94, y: 0.92 }, { x: 0.06, y: 0.92 }
+        ], 'sunset', '#ec4899'),
+        makeMask('Doorway Cutout', [
+          { x: 0.38, y: 0.34 }, { x: 0.62, y: 0.34 },
+          { x: 0.62, y: 0.92 }, { x: 0.38, y: 0.92 }
+        ])
+      ];
+    }
+    // Default: 2-Wall Corner
+    return [
+      makeQuad('Left Wall', [
+        { x: 0.06, y: 0.10 }, { x: 0.50, y: 0.15 },
+        { x: 0.50, y: 0.85 }, { x: 0.06, y: 0.90 }
+      ], 'aurora', '#38bdf8'),
+      makeQuad('Right Wall', [
+        { x: 0.50, y: 0.15 }, { x: 0.94, y: 0.10 },
+        { x: 0.94, y: 0.90 }, { x: 0.50, y: 0.85 }
+      ], 'outline', '#a855f7')
+    ];
+  }
+
+  function defaultState() {
+    const layers = buildRoomLayout('corner');
+    return {
+      aspect: '4:3',
+      showGrid: true,
+      snapEnabled: true,
+      blackout: false,
+      laserDot: false,
+      selectedId: layers[0].id,
+      selectedPin: 0,
+      layers
+    };
+  }
+
+  function loadSavedState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.layers) || !parsed.layers.length) return null;
+      let maxNum = 1;
+      for (const l of parsed.layers) {
+        const num = parseInt(String(l.id).split('_')[1], 10);
+        if (!isNaN(num) && num >= maxNum) maxNum = num + 1;
+        if (l.type === 'quad' && (l.sourceType === 'video' || l.sourceType === 'image')) {
+          l.sourceType = 'shader';
+          l.mediaName = '';
+        }
+      }
+      nextId = maxNum;
+      return parsed;
+    } catch { return null; }
+  }
+
+  let state = loadSavedState() || defaultState();
+  let activeLaserPos = null; // {x, y} while dragging if laserDot is enabled
+  const undoStack = [];
+  const redoStack = [];
+
+  function pushUndo() {
+    undoStack.push(JSON.stringify(state));
+    if (undoStack.length > 40) undoStack.shift();
+    redoStack.length = 0;
+  }
+
+  function undo() {
+    if (!undoStack.length) { showToast('Nothing to undo'); return; }
+    redoStack.push(JSON.stringify(state));
+    state = JSON.parse(undoStack.pop());
+    syncToProjector();
+    saveState();
+    renderUI();
+    showToast('Undid last change');
+  }
+
+  function redo() {
+    if (!redoStack.length) { showToast('Nothing to redo'); return; }
+    undoStack.push(JSON.stringify(state));
+    state = JSON.parse(redoStack.pop());
+    syncToProjector();
+    saveState();
+    renderUI();
+    showToast('Redid change');
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  }
+
+  /* ================= LIVE SYNC (DESIGNER <-> PROJECTOR WINDOW) ================= */
+  let projectorWin = null;
+  let projectorConnected = false;
+
+  function syncToProjector() {
+    if (IS_OUTPUT_WINDOW) return;
+    const payload = {
+      type: 'STATE_SYNC',
+      state,
+      laserPos: state.laserDot ? activeLaserPos : null
+    };
+    if (channel) {
+      try { channel.postMessage(payload); } catch { /* ignore */ }
+    }
+    if (projectorWin && !projectorWin.closed) {
+      try { projectorWin.postMessage(payload, '*'); } catch { /* ignore */ }
+    }
+  }
+
+  function updateConnectionBadge(connected) {
+    projectorConnected = connected;
+    const pill = document.getElementById('livePill');
+    const text = document.getElementById('liveText');
+    if (!pill || !text) return;
+    pill.classList.toggle('connected', connected);
+    text.textContent = connected ? 'Projector Live' : 'Single Screen';
+  }
+
+  if (channel) {
+    channel.onmessage = (e) => {
+      const msg = e.data;
+      if (!msg) return;
+      if (IS_OUTPUT_WINDOW && msg.type === 'STATE_SYNC') {
+        applySyncedState(msg.state, msg.laserPos);
+      } else if (!IS_OUTPUT_WINDOW && msg.type === 'OUTPUT_READY') {
+        updateConnectionBadge(true);
+        syncToProjector();
+      } else if (!IS_OUTPUT_WINDOW && msg.type === 'OUTPUT_CLOSED') {
+        updateConnectionBadge(false);
+      }
+    };
+  }
+
+  window.addEventListener('message', (e) => {
+    const msg = e.data;
+    if (!msg) return;
+    if (IS_OUTPUT_WINDOW && msg.type === 'STATE_SYNC') {
+      applySyncedState(msg.state, msg.laserPos);
+    } else if (!IS_OUTPUT_WINDOW && msg.type === 'OUTPUT_READY') {
+      updateConnectionBadge(true);
+      syncToProjector();
+    }
+  });
+
+  function applySyncedState(nextState, laserPos) {
+    const aspectChanged = state.aspect !== nextState.aspect;
+    // Detect shader changes so output window recompiles changed shaders
+    for (const l of nextState.layers) {
+      if (l.type === 'quad') {
+        const prev = state.layers.find(x => x.id === l.id);
+        if (!prev || prev.customGlsl !== l.customGlsl) {
+          const rt = runtimeCache.get(l.id);
+          if (rt && rt.program && gl) {
+            gl.deleteProgram(rt.program);
+            rt.program = null;
+          }
+        }
+      }
+    }
+    state = nextState;
+    activeLaserPos = laserPos || null;
+    if (aspectChanged) resizeStage();
+  }
+
+  /* ================= HOMOGRAPHY MATH ================= */
+  function computeInverseHomography(dst) {
+    const src = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const A = [], b = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], u = dst[i].x, v = dst[i].y;
+      A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+      A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+    }
+    const h = solveLinear8(A, b);
+    if (!h) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    const m00 = h[0], m01 = h[1], m02 = h[2];
+    const m10 = h[3], m11 = h[4], m12 = h[5];
+    const m20 = h[6], m21 = h[7], m22 = 1.0;
+    const c00 = m11*m22 - m12*m21, c01 = -(m10*m22 - m12*m20), c02 = m10*m21 - m11*m20;
+    const c10 = -(m01*m22 - m02*m21), c11 = m00*m22 - m02*m20, c12 = -(m00*m21 - m01*m20);
+    const c20 = m01*m12 - m02*m11, c21 = -(m00*m12 - m02*m10), c22 = m00*m11 - m01*m10;
+    const det = m00*c00 + m01*c01 + m02*c02;
+    if (Math.abs(det) < 1e-10) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    const invDet = 1.0 / det;
+    return new Float32Array([
+      c00*invDet, c01*invDet, c02*invDet,
+      c10*invDet, c11*invDet, c12*invDet,
+      c20*invDet, c21*invDet, c22*invDet
+    ]);
+  }
+
+  function solveLinear8(A, b) {
+    const n = 8, M = A.map((row, i) => [...row, b[i]]);
+    for (let col = 0; col < n; col++) {
+      let pivot = col;
+      for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[pivot][col])) pivot = r;
+      if (Math.abs(M[pivot][col]) < 1e-10) return null;
+      [M[col], M[pivot]] = [M[pivot], M[col]];
+      const div = M[col][col];
+      for (let j = col; j <= n; j++) M[col][j] /= div;
+      for (let r = 0; r < n; r++) {
+        if (r === col) continue;
+        const factor = M[r][col];
+        for (let j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+      }
+    }
+    return M.map(row => row[n]);
+  }
+
+  function hexToRgb(hex) {
+    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex || '#38bdf8');
+    if (!m) return [0.22, 0.74, 0.97];
+    return [parseInt(m[1], 16) / 255, parseInt(m[2], 16) / 255, parseInt(m[3], 16) / 255];
+  }
+
+  /* ================= WEBGL ENGINE ================= */
+  const glCanvas = document.getElementById(IS_OUTPUT_WINDOW ? 'outGlCanvas' : 'glCanvas');
+  const overlayCanvas = document.getElementById('overlayCanvas');
+  const ctx2d = overlayCanvas ? overlayCanvas.getContext('2d') : null;
+  const previewCanvas = document.getElementById('previewCanvas');
+  const previewCtx = previewCanvas ? previewCanvas.getContext('2d') : null;
+
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  const runtimeCache = new Map();
+  let texProgram = null, maskProgram = null, dotProgram = null, posBuffer = null;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      const err = gl.getShaderInfoLog(sh) || 'Compile error';
+      gl.deleteShader(sh);
+      return { shader: null, error: err };
+    }
+    return { shader: sh, error: null };
+  }
+
+  function createProgram(fragSrc) {
+    const vs = compileShader(gl.VERTEX_SHADER, VERTEX_SHADER);
+    if (vs.error) return { program: null, error: vs.error };
+    const fs = compileShader(gl.FRAGMENT_SHADER, fragSrc);
+    if (fs.error) { gl.deleteShader(vs.shader); return { program: null, error: fs.error }; }
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vs.shader);
+    gl.attachShader(prog, fs.shader);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs.shader); gl.deleteShader(fs.shader);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const err = gl.getProgramInfoLog(prog) || 'Link error';
+      gl.deleteProgram(prog);
+      return { program: null, error: err };
+    }
+    return { program: prog, error: null };
+  }
+
+  if (gl) {
+    posBuffer = gl.createBuffer();
+    texProgram = createProgram(TEXTURE_FRAG_SHADER).program;
+    maskProgram = createProgram(MASK_FRAG_SHADER).program;
+    dotProgram = createProgram(DOT_FRAG_SHADER).program;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  function getRuntime(layer) {
+    let rt = runtimeCache.get(layer.id);
+    if (!rt) {
+      rt = { program: null, shaderError: null, tex: null, mediaEl: null, mediaType: null };
+      runtimeCache.set(layer.id, rt);
+    }
+    if (layer.type === 'quad' && !rt.program && gl) {
+      const res = createProgram(layer.customGlsl || SHADER_PRESETS[layer.shaderPreset || 'aurora'].code);
+      rt.program = res.program;
+      rt.shaderError = res.error;
+    }
+    return rt;
+  }
+
+  function recompileLayerShader(layer) {
+    if (!gl) return { ok: false, error: 'WebGL unavailable' };
+    const rt = getRuntime(layer);
+    const res = createProgram(layer.customGlsl);
+    if (res.program) {
+      if (rt.program) gl.deleteProgram(rt.program);
+      rt.program = res.program;
+      rt.shaderError = null;
+      syncToProjector();
+      return { ok: true, error: null };
+    }
+    rt.shaderError = res.error;
+    return { ok: false, error: res.error };
+  }
+
+  function loadMediaForLayer(layer, file) {
+    if (!file || !gl) return;
+    const rt = getRuntime(layer);
+    if (rt.mediaEl && rt.mediaType === 'video') {
+      rt.mediaEl.pause();
+      if (rt.objectUrl) URL.revokeObjectURL(rt.objectUrl);
+    }
+    const url = URL.createObjectURL(file);
+    rt.objectUrl = url;
+    if (!rt.tex) {
+      rt.tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+    if (file.type.startsWith('video/')) {
+      const video = document.createElement('video');
+      video.src = url; video.loop = true; video.muted = true; video.playsInline = true;
+      video.playbackRate = layer.videoRate || 1.0;
+      video.play().catch(() => {});
+      rt.mediaEl = video; rt.mediaType = 'video';
+      layer.sourceType = 'video'; layer.mediaName = file.name; layer.videoPaused = false;
+      showToast('Loaded video: ' + file.name);
+      renderUI();
+    } else if (file.type.startsWith('image/')) {
+      const img = new Image();
+      img.onload = () => {
+        gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        rt.mediaEl = img; rt.mediaType = 'image';
+        layer.sourceType = 'image'; layer.mediaName = file.name;
+        showToast('Loaded image: ' + file.name);
+        renderUI();
+      };
+      img.src = url;
+    }
+  }
+
+  /* ================= POLYGON TRIANGULATION ================= */
+  function triangulatePolygon(pts) {
+    if (pts.length < 3) return [];
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      area += (a.x * b.y - b.x * a.y);
+    }
+    const idxs = pts.map((_, i) => i);
+    if (area < 0) idxs.reverse();
+    const tris = [];
+    let guard = 0;
+    while (idxs.length > 3 && guard < 200) {
+      guard++;
+      let earFound = false;
+      for (let i = 0; i < idxs.length; i++) {
+        const i0 = idxs[(i - 1 + idxs.length) % idxs.length], i1 = idxs[i], i2 = idxs[(i + 1) % idxs.length];
+        const a = pts[i0], b = pts[i1], c = pts[i2];
+        if ((b.x - a.x)*(c.y - a.y) - (b.y - a.y)*(c.x - a.x) <= 1e-7) continue;
+        let contains = false;
+        for (let j = 0; j < idxs.length; j++) {
+          const ij = idxs[j];
+          if (ij === i0 || ij === i1 || ij === i2) continue;
+          if (pointInTriangle(pts[ij], a, b, c)) { contains = true; break; }
+        }
+        if (!contains) {
+          tris.push(a.x, a.y, b.x, b.y, c.x, c.y);
+          idxs.splice(i, 1); earFound = true; break;
+        }
+      }
+      if (!earFound) break;
+    }
+    if (idxs.length === 3) {
+      const a = pts[idxs[0]], b = pts[idxs[1]], c = pts[idxs[2]];
+      tris.push(a.x, a.y, b.x, b.y, c.x, c.y);
+    }
+    return tris;
+  }
+
+  function pointInTriangle(p, a, b, c) {
+    const d1 = (p.x - b.x)*(a.y - b.y) - (a.x - b.x)*(p.y - b.y);
+    const d2 = (p.x - c.x)*(b.y - c.y) - (b.x - c.x)*(p.y - c.y);
+    const d3 = (p.x - a.x)*(c.y - a.y) - (c.x - a.x)*(p.y - a.y);
+    return !(((d1 < 0) || (d2 < 0) || (d3 < 0)) && ((d1 > 0) || (d2 > 0) || (d3 > 0)));
+  }
+
+  function pointInPoly(px, py, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* ================= SIZING ================= */
+  const stageWrap = document.getElementById('stageWrap');
+  const stageFrame = document.getElementById('stageFrame');
+  const hudRes = document.getElementById('hudRes');
+  const hudFps = document.getElementById('hudFps');
+  const hudSelection = document.getElementById('hudSelection');
+
+  function resizeStage() {
+    let availW, availH;
+    if (IS_OUTPUT_WINDOW) {
+      availW = window.innerWidth;
+      availH = window.innerHeight;
+    } else {
+      const rect = stageWrap.getBoundingClientRect();
+      const pad = document.body.classList.contains('presenting') ? 0 : 28;
+      availW = Math.max(200, rect.width - pad);
+      availH = Math.max(150, rect.height - pad);
+    }
+
+    let targetW = availW, targetH = availH;
+    if (state.aspect === '4:3') {
+      const r = 4 / 3;
+      if (availW / availH > r) { targetH = availH; targetW = Math.round(availH * r); }
+      else { targetW = availW; targetH = Math.round(availW / r); }
+      if (hudRes) hudRes.innerHTML = '<strong>1024×768</strong> · UM361X 4:3 Native';
+    } else if (state.aspect === '16:9') {
+      const r = 16 / 9;
+      if (availW / availH > r) { targetH = availH; targetW = Math.round(availH * r); }
+      else { targetW = availW; targetH = Math.round(availW / r); }
+      if (hudRes) hudRes.innerHTML = '<strong>1024×576</strong> · UM361X 16:9 Mode';
+    } else {
+      if (hudRes) hudRes.innerHTML = `<strong>${Math.round(availW)}×${Math.round(availH)}</strong> · Fill`;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (IS_OUTPUT_WINDOW) {
+      glCanvas.style.width = targetW + 'px';
+      glCanvas.style.height = targetH + 'px';
+      glCanvas.width = Math.round(targetW * dpr);
+      glCanvas.height = Math.round(targetH * dpr);
+    } else {
+      stageFrame.style.width = targetW + 'px';
+      stageFrame.style.height = targetH + 'px';
+      glCanvas.width = Math.round(targetW * dpr);
+      glCanvas.height = Math.round(targetH * dpr);
+      overlayCanvas.width = Math.round(targetW * dpr);
+      overlayCanvas.height = Math.round(targetH * dpr);
+      if (previewCanvas) {
+        previewCanvas.width = 240;
+        previewCanvas.height = state.aspect === '16:9' ? 135 : 180;
+        previewCanvas.style.aspectRatio = state.aspect === '16:9' ? '16 / 9' : '4 / 3';
+      }
+    }
+    if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+
+  /* ================= RENDER LOOP ================= */
+  let startTime = performance.now();
+  let frameCount = 0;
+  let lastFpsCheck = performance.now();
+  let snapGuide = null; // {x, y} when snapping
+
+  function renderFrame(now) {
+    requestAnimationFrame(renderFrame);
+
+    if (!IS_OUTPUT_WINDOW) {
+      frameCount++;
+      if (now - lastFpsCheck > 500) {
+        const fps = Math.round((frameCount * 1000) / (now - lastFpsCheck));
+        if (hudFps) hudFps.innerHTML = `<strong>${fps}</strong> FPS`;
+        frameCount = 0; lastFpsCheck = now;
+      }
+    }
+
+    const elapsed = (now - startTime) * 0.001;
+
+    if (gl) {
+      gl.clearColor(0, 0, 0, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (!state.blackout) {
+        for (const layer of state.layers) {
+          if (!layer.visible) continue;
+          if (layer.type === 'quad') drawQuad(layer, elapsed);
+          else if (layer.type === 'mask') drawMask(layer);
+        }
+        // Optional subtle pinpoint laser dot on projector window ONLY while dragging
+        if (IS_OUTPUT_WINDOW && activeLaserPos && dotProgram) {
+          drawLaserDot(activeLaserPos);
+        }
+      }
+    }
+
+    if (!IS_OUTPUT_WINDOW) {
+      // Update clean zero-UI mini-preview
+      if (previewCtx && previewCanvas) {
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        previewCtx.drawImage(glCanvas, 0, 0, previewCanvas.width, previewCanvas.height);
+      }
+      drawOverlay();
+    }
+  }
+
+  function drawQuad(layer, elapsed) {
+    const rt = getRuntime(layer);
+    const p = layer.points;
+    const invH = computeInverseHomography(p);
+    const verts = new Float32Array([
+      p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y,
+      p[0].x, p[0].y, p[2].x, p[2].y, p[3].x, p[3].y
+    ]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+
+    const useTex = (layer.sourceType === 'video' || layer.sourceType === 'image') && rt.tex && rt.mediaEl;
+    if (useTex && texProgram) {
+      if (layer.sourceType === 'video' && rt.mediaEl.readyState >= 2) {
+        gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, rt.mediaEl);
+      }
+      gl.useProgram(texProgram);
+      const locPos = gl.getAttribLocation(texProgram, 'a_pos');
+      gl.enableVertexAttribArray(locPos);
+      gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+      gl.uniformMatrix3fv(gl.getUniformLocation(texProgram, 'u_invH'), false, invH);
+      gl.uniform1f(gl.getUniformLocation(texProgram, 'u_opacity'), layer.opacity);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+      gl.uniform1i(gl.getUniformLocation(texProgram, 'u_tex'), 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      return;
+    }
+
+    const prog = rt.program;
+    if (!prog) return;
+    gl.useProgram(prog);
+    const locPos = gl.getAttribLocation(prog, 'a_pos');
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+    const uInvH = gl.getUniformLocation(prog, 'u_invH');
+    if (uInvH) gl.uniformMatrix3fv(uInvH, false, invH);
+    const uTime = gl.getUniformLocation(prog, 'u_time');
+    if (uTime) gl.uniform1f(uTime, elapsed);
+    const uSpeed = gl.getUniformLocation(prog, 'u_speed');
+    if (uSpeed) gl.uniform1f(uSpeed, layer.speed);
+    const uScale = gl.getUniformLocation(prog, 'u_scale');
+    if (uScale) gl.uniform1f(uScale, layer.scale);
+    const uOpacity = gl.getUniformLocation(prog, 'u_opacity');
+    if (uOpacity) gl.uniform1f(uOpacity, layer.opacity);
+    const uColor = gl.getUniformLocation(prog, 'u_color');
+    if (uColor) {
+      const rgb = hexToRgb(layer.color);
+      gl.uniform3f(uColor, rgb[0], rgb[1], rgb[2]);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  function drawMask(layer) {
+    if (!maskProgram || layer.points.length < 3) return;
+    const tris = triangulatePolygon(layer.points);
+    if (!tris.length) return;
+    gl.useProgram(maskProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tris), gl.DYNAMIC_DRAW);
+    const locPos = gl.getAttribLocation(maskProgram, 'a_pos');
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, tris.length / 2);
+  }
+
+  function drawLaserDot(pt) {
+    const rx = 0.005, ry = 0.0065;
+    const verts = new Float32Array([
+      pt.x - rx, pt.y - ry, pt.x + rx, pt.y - ry, pt.x + rx, pt.y + ry,
+      pt.x - rx, pt.y - ry, pt.x + rx, pt.y + ry, pt.x - rx, pt.y + ry
+    ]);
+    gl.useProgram(dotProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+    const locPos = gl.getAttribLocation(dotProgram, 'a_pos');
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  /* ================= 2D DESIGNER OVERLAY ================= */
+  function drawOverlay() {
+    if (!ctx2d || !overlayCanvas) return;
+    const w = overlayCanvas.width, h = overlayCanvas.height;
+    ctx2d.clearRect(0, 0, w, h);
+    if (document.body.classList.contains('presenting')) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    if (state.showGrid) {
+      ctx2d.save();
+      ctx2d.strokeStyle = 'rgba(255, 255, 255, 0.075)';
+      ctx2d.lineWidth = 1 * dpr;
+      const cols = 12, rows = 9;
+      for (let i = 1; i < cols; i++) {
+        const x = Math.round((w / cols) * i) + 0.5;
+        ctx2d.beginPath(); ctx2d.moveTo(x, 0); ctx2d.lineTo(x, h); ctx2d.stroke();
+      }
+      for (let j = 1; j < rows; j++) {
+        const y = Math.round((h / rows) * j) + 0.5;
+        ctx2d.beginPath(); ctx2d.moveTo(0, y); ctx2d.lineTo(w, y); ctx2d.stroke();
+      }
+      ctx2d.strokeStyle = 'rgba(59, 130, 246, 0.24)';
+      ctx2d.beginPath();
+      ctx2d.moveTo(w / 2, 0); ctx2d.lineTo(w / 2, h);
+      ctx2d.moveTo(0, h / 2); ctx2d.lineTo(w, h / 2);
+      ctx2d.stroke();
+      ctx2d.restore();
+    }
+
+    // Active snap guides while dragging
+    if (snapGuide) {
+      ctx2d.save();
+      ctx2d.strokeStyle = 'rgba(16, 185, 129, 0.85)';
+      ctx2d.lineWidth = 1.2 * dpr;
+      ctx2d.setLineDash([4 * dpr, 4 * dpr]);
+      if (snapGuide.x !== null) {
+        ctx2d.beginPath(); ctx2d.moveTo(snapGuide.x * w, 0); ctx2d.lineTo(snapGuide.x * w, h); ctx2d.stroke();
+      }
+      if (snapGuide.y !== null) {
+        ctx2d.beginPath(); ctx2d.moveTo(0, snapGuide.y * h); ctx2d.lineTo(w, snapGuide.y * h); ctx2d.stroke();
+      }
+      ctx2d.restore();
+    }
+
+    for (const layer of state.layers) {
+      if (!layer.visible || layer.points.length < 3) continue;
+      const isSelected = layer.id === state.selectedId;
+      const isMask = layer.type === 'mask';
+      const pts = layer.points;
+
+      ctx2d.save();
+      ctx2d.beginPath();
+      ctx2d.moveTo(pts[0].x * w, pts[0].y * h);
+      for (let i = 1; i < pts.length; i++) ctx2d.lineTo(pts[i].x * w, pts[i].y * h);
+      ctx2d.closePath();
+
+      if (isMask) {
+        ctx2d.fillStyle = isSelected ? 'rgba(244, 63, 94, 0.16)' : 'rgba(244, 63, 94, 0.06)';
+        ctx2d.fill();
+        ctx2d.setLineDash([6 * dpr, 4 * dpr]);
+        ctx2d.strokeStyle = isSelected ? '#f43f5e' : 'rgba(244, 63, 94, 0.55)';
+      } else {
+        ctx2d.strokeStyle = isSelected ? '#3b82f6' : 'rgba(255, 255, 255, 0.28)';
+      }
+      ctx2d.lineWidth = (isSelected ? 2 : 1) * dpr;
+      ctx2d.stroke();
+      ctx2d.setLineDash([]);
+
+      let cx = 0, cy = 0;
+      for (const pt of pts) { cx += pt.x; cy += pt.y; }
+      cx = (cx / pts.length) * w; cy = (cy / pts.length) * h;
+
+      ctx2d.font = `600 ${11 * dpr}px sans-serif`;
+      const label = layer.name + (layer.locked ? ' [LOCKED]' : '');
+      const tw = ctx2d.measureText(label).width;
+      ctx2d.fillStyle = 'rgba(10, 11, 14, 0.72)';
+      ctx2d.fillRect(cx - tw / 2 - 6 * dpr, cy - 9 * dpr, tw + 12 * dpr, 18 * dpr);
+      ctx2d.fillStyle = isSelected ? '#fff' : '#cbd5e1';
+      ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+      ctx2d.fillText(label, cx, cy);
+
+      if (isSelected && !layer.locked) {
+        const pinLabels = isMask ? pts.map((_, i) => String(i + 1)) : ['TL', 'TR', 'BR', 'BL'];
+        for (let i = 0; i < pts.length; i++) {
+          const px = pts[i].x * w, py = pts[i].y * h;
+          const activePin = i === state.selectedPin;
+          const r = (activePin ? 8.5 : 6.5) * dpr;
+          ctx2d.beginPath();
+          ctx2d.arc(px, py, r + 4 * dpr, 0, Math.PI * 2);
+          ctx2d.fillStyle = isMask ? 'rgba(244, 63, 94, 0.25)' : 'rgba(59, 130, 246, 0.28)';
+          ctx2d.fill();
+          ctx2d.beginPath();
+          ctx2d.arc(px, py, r, 0, Math.PI * 2);
+          ctx2d.fillStyle = activePin ? '#ffffff' : (isMask ? '#f43f5e' : '#3b82f6');
+          ctx2d.fill();
+          ctx2d.lineWidth = 2 * dpr;
+          ctx2d.strokeStyle = '#0a0b0e';
+          ctx2d.stroke();
+          ctx2d.font = `600 ${9.5 * dpr}px monospace`;
+          ctx2d.fillStyle = '#fff';
+          ctx2d.fillText(pinLabels[i], px, py - r - 8 * dpr);
+        }
+      }
+      ctx2d.restore();
+    }
+  }
+
+  /* ================= OUTPUT WINDOW INITIALIZATION ================= */
+  if (IS_OUTPUT_WINDOW) {
+    document.body.classList.add('output-window', 'show-hint');
+    let hintTimer = setTimeout(() => document.body.classList.remove('show-hint'), 3500);
+    window.addEventListener('mousemove', () => {
+      document.body.classList.add('show-hint');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => document.body.classList.remove('show-hint'), 2000);
+    });
+    const toggleOutFs = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    };
+    window.addEventListener('dblclick', toggleOutFs);
+    window.addEventListener('keydown', (e) => { if (e.key === 'f' || e.key === 'F') toggleOutFs(); });
+    window.addEventListener('resize', resizeStage);
+    window.addEventListener('beforeunload', () => {
+      if (channel) try { channel.postMessage({ type: 'OUTPUT_CLOSED' }); } catch { /* ignore */ }
+    });
+    window.onload = () => {
+      resizeStage();
+      if (channel) try { channel.postMessage({ type: 'OUTPUT_READY' }); } catch { /* ignore */ }
+      if (window.opener) try { window.opener.postMessage({ type: 'OUTPUT_READY' }, '*'); } catch { /* ignore */ }
+      requestAnimationFrame(renderFrame);
+    };
+    return;
+  }
+
+  /* ================= DESIGNER INTERACTION & SNAPPING ================= */
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  let dragMode = null, dragLayerId = null, dragPinIdx = -1, dragStart = null, dragOrigPts = null;
+
+  function getNormCoords(e) {
+    const rect = overlayCanvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
+      w: rect.width,
+      h: rect.height
+    };
+  }
+
+  function applySnapping(nx, ny, excludeLayerId) {
+    snapGuide = null;
+    if (!state.snapEnabled) return { x: nx, y: ny };
+    const threshold = 0.014;
+    let sx = nx, sy = ny, gx = null, gy = null;
+
+    // 1. Snap to other layers' corners (super helpful for shared walls!)
+    for (const l of state.layers) {
+      if (!l.visible || l.id === excludeLayerId) continue;
+      for (const pt of l.points) {
+        if (Math.abs(pt.x - nx) < threshold) { sx = pt.x; gx = pt.x; }
+        if (Math.abs(pt.y - ny) < threshold) { sy = pt.y; gy = pt.y; }
+      }
+    }
+    // 2. Snap to edges / center / 12x9 grid
+    const gridX = Math.round(nx * 12) / 12;
+    const gridY = Math.round(ny * 9) / 9;
+    if (gx === null && Math.abs(gridX - nx) < threshold * 0.7) { sx = gridX; gx = gridX; }
+    if (gy === null && Math.abs(gridY - ny) < threshold * 0.7) { sy = gridY; gy = gridY; }
+
+    if (gx !== null || gy !== null) snapGuide = { x: gx, y: gy };
+    return { x: sx, y: sy };
+  }
+
+  overlayCanvas.addEventListener('pointerdown', (e) => {
+    if (document.body.classList.contains('presenting')) return;
+    const pos = getNormCoords(e);
+    const sel = getSelectedLayer();
+
+    if (sel && sel.visible && !sel.locked) {
+      for (let i = 0; i < sel.points.length; i++) {
+        const dx = (sel.points[i].x - pos.x) * pos.w;
+        const dy = (sel.points[i].y - pos.y) * pos.h;
+        if (Math.hypot(dx, dy) <= 18) {
+          pushUndo();
+          dragMode = 'pin'; dragLayerId = sel.id; dragPinIdx = i; state.selectedPin = i;
+          activeLaserPos = { x: sel.points[i].x, y: sel.points[i].y };
+          overlayCanvas.setPointerCapture(e.pointerId);
+          renderInspector();
+          syncToProjector();
+          return;
+        }
+      }
+    }
+
+    for (let i = state.layers.length - 1; i >= 0; i--) {
+      const layer = state.layers[i];
+      if (!layer.visible) continue;
+      if (pointInPoly(pos.x, pos.y, layer.points)) {
+        state.selectedId = layer.id; state.selectedPin = 0;
+        if (!layer.locked) {
+          pushUndo();
+          dragMode = 'move'; dragLayerId = layer.id;
+          dragStart = { x: pos.x, y: pos.y };
+          dragOrigPts = layer.points.map(pt => ({ x: pt.x, y: pt.y }));
+          overlayCanvas.setPointerCapture(e.pointerId);
+        }
+        renderUI();
+        return;
+      }
+    }
+  });
+
+  overlayCanvas.addEventListener('pointermove', (e) => {
+    if (!dragMode) return;
+    const pos = getNormCoords(e);
+    const layer = state.layers.find(l => l.id === dragLayerId);
+    if (!layer) return;
+
+    if (dragMode === 'pin' && dragPinIdx >= 0) {
+      const snapped = applySnapping(clamp(pos.x, -0.2, 1.2), clamp(pos.y, -0.2, 1.2), layer.id);
+      layer.points[dragPinIdx].x = snapped.x;
+      layer.points[dragPinIdx].y = snapped.y;
+      activeLaserPos = { x: snapped.x, y: snapped.y };
+      updatePinReadouts();
+      syncToProjector();
+    } else if (dragMode === 'move' && dragStart && dragOrigPts) {
+      const dx = pos.x - dragStart.x, dy = pos.y - dragStart.y;
+      for (let i = 0; i < layer.points.length; i++) {
+        layer.points[i].x = clamp(dragOrigPts[i].x + dx, -0.2, 1.2);
+        layer.points[i].y = clamp(dragOrigPts[i].y + dy, -0.2, 1.2);
+      }
+      updatePinReadouts();
+      syncToProjector();
+    }
+  });
+
+  overlayCanvas.addEventListener('pointerup', () => {
+    if (dragMode) {
+      dragMode = null;
+      snapGuide = null;
+      activeLaserPos = null;
+      saveState();
+      syncToProjector();
+    }
+  });
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+  /* ================= KEYBOARD SHORTCUTS ================= */
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); togglePresent(); }
+    else if (e.key === 'Escape' && document.body.classList.contains('presenting')) exitPresent();
+    else if (e.key === 'g' || e.key === 'G') { state.showGrid = !state.showGrid; saveState(); renderUI(); }
+    else if (e.key === 's' || e.key === 'S') { state.snapEnabled = !state.snapEnabled; saveState(); renderUI(); }
+    else if (e.key === 'b' || e.key === 'B') {
+      state.blackout = !state.blackout;
+      syncToProjector(); renderUI();
+      showToast(state.blackout ? 'Blackout shutter ON' : 'Blackout shutter OFF');
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+      const sel = getSelectedLayer();
+      if (!sel || sel.locked) return;
+      e.preventDefault();
+      const step = (e.shiftKey ? 10 : 1) / Math.max(stageFrame.clientWidth || 1024, 1);
+      const pt = sel.points[state.selectedPin];
+      if (!pt) return;
+      if (e.key === 'ArrowLeft') pt.x -= step;
+      if (e.key === 'ArrowRight') pt.x += step;
+      if (e.key === 'ArrowUp') pt.y -= step;
+      if (e.key === 'ArrowDown') pt.y += step;
+      updatePinReadouts(); saveState(); syncToProjector();
+    }
+  });
+
+  /* ================= PRESENTATION & PROJECTOR WINDOW ================= */
+  let mouseIdleTimer = null;
+  window.addEventListener('mousemove', () => {
+    if (!document.body.classList.contains('presenting')) return;
+    document.body.classList.add('mouse-moved');
+    clearTimeout(mouseIdleTimer);
+    mouseIdleTimer = setTimeout(() => document.body.classList.remove('mouse-moved'), 1600);
+  });
+
+  function togglePresent() {
+    if (document.body.classList.contains('presenting')) exitPresent();
+    else enterPresent();
+  }
+  function enterPresent() {
+    document.body.classList.add('presenting');
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    setTimeout(resizeStage, 60);
+  }
+  function exitPresent() {
+    document.body.classList.remove('presenting', 'mouse-moved');
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    setTimeout(resizeStage, 60);
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && document.body.classList.contains('presenting')) {
+      document.body.classList.remove('presenting', 'mouse-moved');
+      setTimeout(resizeStage, 60);
+    }
+  });
+
+  function openProjectorWindow() {
+    const baseUrl = window.location.href.split('#')[0];
+    projectorWin = window.open(baseUrl + '#output', 'um361x_projector_output', 'width=1024,height=768');
+    if (!projectorWin) {
+      showToast('Pop-up blocked — allow pop-ups or download this file locally to use dual-screen output');
+      return;
+    }
+    updateConnectionBadge(true);
+    setTimeout(syncToProjector, 350);
+    setTimeout(syncToProjector, 900);
+    showToast('Projector window opened! Drag it to your NEC UM361X screen & press F');
+  }
+
+  /* ================= LAYER OPS ================= */
+  function getSelectedLayer() {
+    return state.layers.find(l => l.id === state.selectedId) || state.layers[0] || null;
+  }
+
+  function addQuad() {
+    pushUndo();
+    const offset = (state.layers.length % 5) * 0.04;
+    const q = makeQuad('Quad ' + (state.layers.filter(l => l.type === 'quad').length + 1), [
+      { x: 0.22 + offset, y: 0.20 + offset }, { x: 0.62 + offset, y: 0.20 + offset },
+      { x: 0.62 + offset, y: 0.65 + offset }, { x: 0.22 + offset, y: 0.65 + offset }
+    ], 'outline', '#38bdf8');
+    const firstMaskIdx = state.layers.findIndex(l => l.type === 'mask');
+    if (firstMaskIdx >= 0) state.layers.splice(firstMaskIdx, 0, q);
+    else state.layers.push(q);
+    state.selectedId = q.id; state.selectedPin = 0;
+    saveState(); syncToProjector(); renderUI();
+    showToast('Added ' + q.name);
+  }
+
+  function addMask() {
+    pushUndo();
+    const offset = (state.layers.length % 5) * 0.03;
+    const m = makeMask('Mask ' + (state.layers.filter(l => l.type === 'mask').length + 1), [
+      { x: 0.35 + offset, y: 0.32 + offset }, { x: 0.65 + offset, y: 0.32 + offset },
+      { x: 0.65 + offset, y: 0.62 + offset }, { x: 0.35 + offset, y: 0.62 + offset }
+    ]);
+    state.layers.push(m);
+    state.selectedId = m.id; state.selectedPin = 0;
+    saveState(); syncToProjector(); renderUI();
+    showToast('Added ' + m.name);
+  }
+
+  function deleteLayer(id) {
+    pushUndo();
+    const idx = state.layers.findIndex(l => l.id === id);
+    if (idx < 0) return;
+    const rt = runtimeCache.get(id);
+    if (rt && rt.objectUrl) URL.revokeObjectURL(rt.objectUrl);
+    runtimeCache.delete(id);
+    state.layers.splice(idx, 1);
+    if (state.selectedId === id) {
+      state.selectedId = state.layers[Math.max(0, idx - 1)]?.id || null;
+      state.selectedPin = 0;
+    }
+    saveState(); syncToProjector(); renderUI();
+  }
+
+  function moveLayer(id, dir) {
+    const idx = state.layers.findIndex(l => l.id === id);
+    const target = idx + dir;
+    if (idx < 0 || target < 0 || target >= state.layers.length) return;
+    pushUndo();
+    [state.layers[idx], state.layers[target]] = [state.layers[target], state.layers[idx]];
+    saveState(); syncToProjector(); renderUI();
+  }
+
+  /* ================= UI RENDERING ================= */
+  const layerListEl = document.getElementById('layerList');
+  const layerCountEl = document.getElementById('layerCount');
+  const inspectorBodyEl = document.getElementById('inspectorBody');
+  const inspectorTypeEl = document.getElementById('inspectorType');
+  const aspectSelect = document.getElementById('aspectSelect');
+  const btnGrid = document.getElementById('btnGrid');
+  const btnSnap = document.getElementById('btnSnap');
+  const btnBlackout = document.getElementById('btnBlackout');
+  const chkLaserDot = document.getElementById('chkLaserDot');
+
+  function renderUI() {
+    aspectSelect.value = state.aspect;
+    btnGrid.classList.toggle('active', state.showGrid);
+    btnSnap.classList.toggle('active', state.snapEnabled);
+    btnBlackout.classList.toggle('active', state.blackout);
+    chkLaserDot.checked = !!state.laserDot;
+    renderLayerList();
+    renderInspector();
+  }
+
+  function renderLayerList() {
+    layerCountEl.textContent = String(state.layers.length);
+    layerListEl.innerHTML = '';
+    const reversed = [...state.layers].reverse();
+    for (const layer of reversed) {
+      const div = document.createElement('div');
+      const isSelected = layer.id === state.selectedId;
+      div.className = 'layer-item' + (layer.type === 'mask' ? ' mask-item' : '') + (isSelected ? ' selected' : '');
+      const swatchColor = layer.type === 'mask' ? '#f43f5e' : (layer.color || '#38bdf8');
+      const metaText = layer.type === 'mask'
+        ? `Mask · ${layer.points.length} pts`
+        : (layer.sourceType === 'shader'
+            ? (SHADER_PRESETS[layer.shaderPreset]?.name || 'Custom GLSL')
+            : `${layer.sourceType.toUpperCase()} · ${layer.mediaName || 'File'}`);
+
+      div.innerHTML = `
+        <span class="layer-swatch" style="background:${swatchColor}"></span>
+        <div class="layer-info">
+          <div class="layer-name">${escapeHtml(layer.name)}</div>
+          <div class="layer-meta">${escapeHtml(metaText)}</div>
+        </div>
+        <div class="layer-actions">
+          <button class="mini-btn" data-act="up" title="Move up">▲</button>
+          <button class="mini-btn" data-act="down" title="Move down">▼</button>
+          <button class="mini-btn ${layer.visible ? '' : 'off'}" data-act="vis" title="Toggle visibility">${layer.visible ? '●' : '○'}</button>
+          <button class="mini-btn" data-act="del" title="Delete">✕</button>
+        </div>
+      `;
+      div.addEventListener('click', (e) => {
+        const act = e.target.getAttribute('data-act');
+        if (act === 'vis') { layer.visible = !layer.visible; saveState(); syncToProjector(); renderUI(); return; }
+        if (act === 'del') { deleteLayer(layer.id); return; }
+        if (act === 'up') { moveLayer(layer.id, 1); return; }
+        if (act === 'down') { moveLayer(layer.id, -1); return; }
+        state.selectedId = layer.id; state.selectedPin = 0; renderUI();
+      });
+      layerListEl.appendChild(div);
+    }
+    const sel = getSelectedLayer();
+    hudSelection.innerHTML = sel ? `Selected: <strong>${escapeHtml(sel.name)}</strong>` : 'No selection';
+  }
+
+  function renderInspector() {
+    const layer = getSelectedLayer();
+    if (!layer) {
+      inspectorTypeEl.textContent = 'NONE';
+      inspectorBodyEl.innerHTML = '<div style="color:var(--text-muted); padding:12px;">Click <strong>+ Quad</strong> or <strong>+ Mask</strong> to start mapping.</div>';
+      return;
+    }
+    inspectorTypeEl.textContent = layer.type.toUpperCase();
+
+    if (layer.type === 'mask') {
+      inspectorBodyEl.innerHTML = `
+        <div class="section-card">
+          <div class="section-title">Mask Properties</div>
+          <div class="field"><label>Name</label><input type="text" id="inpName" value="${escapeAttr(layer.name)}"></div>
+          <div class="field-row">
+            <button class="btn sm" id="btnLock">${layer.locked ? 'Unlock' : 'Lock'}</button>
+            <button class="btn sm danger" id="btnDelSel">Delete</button>
+          </div>
+        </div>
+        <div class="section-card">
+          <div class="section-title">Polygon Vertices (${layer.points.length})</div>
+          <div class="field-row">
+            <button class="btn sm primary" id="btnAddVert">+ Add Vertex</button>
+            <button class="btn sm" id="btnRemVert">- Remove Pin</button>
+          </div>
+          <div style="font-size:11px; color:var(--text-muted); line-height:1.45;">
+            Masks punch pure black cutouts over mapped surfaces so light stays off TVs, doors, or frames.
+          </div>
+        </div>
+      `;
+      document.getElementById('inpName').addEventListener('input', (e) => { layer.name = e.target.value; saveState(); renderLayerList(); });
+      document.getElementById('btnLock').addEventListener('click', () => { layer.locked = !layer.locked; saveState(); renderUI(); });
+      document.getElementById('btnDelSel').addEventListener('click', () => deleteLayer(layer.id));
+      document.getElementById('btnAddVert').addEventListener('click', () => {
+        pushUndo();
+        const i = state.selectedPin % layer.points.length, j = (i + 1) % layer.points.length;
+        layer.points.splice(j, 0, { x: (layer.points[i].x + layer.points[j].x) * 0.5, y: (layer.points[i].y + layer.points[j].y) * 0.5 });
+        state.selectedPin = j; saveState(); syncToProjector(); renderUI();
+      });
+      document.getElementById('btnRemVert').addEventListener('click', () => {
+        if (layer.points.length <= 3) { showToast('Mask needs at least 3 vertices'); return; }
+        pushUndo(); layer.points.splice(state.selectedPin, 1);
+        state.selectedPin = Math.max(0, state.selectedPin - 1);
+        saveState(); syncToProjector(); renderUI();
+      });
+      return;
+    }
+
+    const designCards = Object.entries(SHADER_PRESETS).map(([k, v]) => `
+      <div class="design-card ${layer.sourceType === 'shader' && layer.shaderPreset === k ? 'active' : ''}" data-preset="${k}">
+        <div class="design-thumb" style="background:${v.thumb}"></div>
+        <div class="design-label">${v.name}</div>
+      </div>
+    `).join('');
+
+    inspectorBodyEl.innerHTML = `
+      <div class="section-card">
+        <div class="section-title">Surface</div>
+        <div class="field"><label>Name</label><input type="text" id="inpName" value="${escapeAttr(layer.name)}"></div>
+        <div class="field-row">
+          <button class="btn sm" id="btnResetPins">Reset Rect</button>
+          <button class="btn sm" id="btnLock">${layer.locked ? 'Unlock' : 'Lock'}</button>
+          <button class="btn sm danger" id="btnDelSel">Delete</button>
+        </div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">
+          <span>Simple Designs (${Object.keys(SHADER_PRESETS).length})</span>
+          <button class="btn sm" id="btnLoadMedia">Video / Img</button>
+          <input type="file" id="mediaFileInput" accept="video/*,image/*" style="display:none">
+        </div>
+        <div class="design-grid" id="designGrid">${designCards}</div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-title">Live Controls</div>
+        ${layer.sourceType === 'video' ? `
+          <div style="font-size:11px; color:#93c5fd; word-break:break-all;">Video: ${escapeHtml(layer.mediaName)}</div>
+          <div class="field-row">
+            <button class="btn sm" id="btnPlayPause">${layer.videoPaused ? '▶ Play' : '⏸ Pause'}</button>
+            <label style="font-size:11px;color:var(--text-muted);">Rate <span id="lblRate">${layer.videoRate.toFixed(1)}×</span></label>
+          </div>
+          <input type="range" id="rngRate" min="0.2" max="2.5" step="0.1" value="${layer.videoRate}">
+        ` : layer.sourceType === 'image' ? `
+          <div style="font-size:11px; color:#93c5fd; word-break:break-all;">Image: ${escapeHtml(layer.mediaName)}</div>
+        ` : `
+          <div class="field-row">
+            <label style="font-size:11.5px; color:var(--text-muted);">Accent Color</label>
+            <input type="color" id="inpColor" value="${layer.color}">
+          </div>
+          <div class="field">
+            <label>Speed <span id="lblSpeed">${layer.speed.toFixed(1)}×</span></label>
+            <input type="range" id="rngSpeed" min="0" max="3" step="0.1" value="${layer.speed}">
+          </div>
+          <div class="field">
+            <label>Scale <span id="lblScale">${layer.scale.toFixed(1)}×</span></label>
+            <input type="range" id="rngScale" min="0.4" max="3" step="0.1" value="${layer.scale}">
+          </div>
+        `}
+        <div class="field">
+          <label>Brightness / Opacity <span id="lblOpacity">${Math.round(layer.opacity * 100)}%</span></label>
+          <input type="range" id="rngOpacity" min="0" max="1" step="0.02" value="${layer.opacity}">
+        </div>
+      </div>
+
+      ${layer.sourceType === 'shader' ? `
+      <div class="section-card">
+        <div class="section-title">
+          <span>Custom GLSL Code</span>
+          <button class="btn sm primary" id="btnCompile">Compile</button>
+        </div>
+        <textarea class="code-editor" id="txtGlsl" spellcheck="false">${escapeHtml(layer.customGlsl)}</textarea>
+        <div class="shader-status" id="shaderStatus"></div>
+      </div>
+      ` : ''}
+
+      <div class="section-card">
+        <div class="section-title">Corner Pins</div>
+        <div class="pin-grid" id="pinGrid"></div>
+      </div>
+    `;
+
+    document.getElementById('inpName').addEventListener('input', (e) => { layer.name = e.target.value; saveState(); renderLayerList(); });
+    document.getElementById('btnLock').addEventListener('click', () => { layer.locked = !layer.locked; saveState(); renderUI(); });
+    document.getElementById('btnDelSel').addEventListener('click', () => deleteLayer(layer.id));
+    document.getElementById('btnResetPins').addEventListener('click', () => {
+      pushUndo();
+      layer.points = [{ x: 0.15, y: 0.15 }, { x: 0.85, y: 0.15 }, { x: 0.85, y: 0.85 }, { x: 0.15, y: 0.85 }];
+      saveState(); syncToProjector(); updatePinReadouts();
+    });
+
+    const mediaInput = document.getElementById('mediaFileInput');
+    document.getElementById('btnLoadMedia').addEventListener('click', () => mediaInput.click());
+    mediaInput.addEventListener('change', (e) => { if (e.target.files?.[0]) loadMediaForLayer(layer, e.target.files[0]); });
+
+    document.getElementById('designGrid').addEventListener('click', (e) => {
+      const card = e.target.closest('.design-card');
+      if (!card) return;
+      const preset = card.getAttribute('data-preset');
+      if (!SHADER_PRESETS[preset]) return;
+      pushUndo();
+      layer.sourceType = 'shader';
+      layer.shaderPreset = preset;
+      layer.customGlsl = SHADER_PRESETS[preset].code;
+      recompileLayerShader(layer);
+      saveState(); renderUI();
+    });
+
+    document.getElementById('rngOpacity').addEventListener('input', (e) => {
+      layer.opacity = parseFloat(e.target.value);
+      document.getElementById('lblOpacity').textContent = Math.round(layer.opacity * 100) + '%';
+      saveState(); syncToProjector();
+    });
+
+    if (layer.sourceType === 'video') {
+      const rt = getRuntime(layer);
+      document.getElementById('btnPlayPause').addEventListener('click', () => {
+        if (!rt.mediaEl) return;
+        if (rt.mediaEl.paused) { rt.mediaEl.play().catch(() => {}); layer.videoPaused = false; }
+        else { rt.mediaEl.pause(); layer.videoPaused = true; }
+        renderInspector();
+      });
+      document.getElementById('rngRate').addEventListener('input', (e) => {
+        layer.videoRate = parseFloat(e.target.value);
+        if (rt.mediaEl) rt.mediaEl.playbackRate = layer.videoRate;
+        document.getElementById('lblRate').textContent = layer.videoRate.toFixed(1) + '×';
+      });
+    } else if (layer.sourceType === 'shader') {
+      document.getElementById('inpColor').addEventListener('input', (e) => {
+        layer.color = e.target.value; saveState(); syncToProjector(); renderLayerList();
+      });
+      document.getElementById('rngSpeed').addEventListener('input', (e) => {
+        layer.speed = parseFloat(e.target.value);
+        document.getElementById('lblSpeed').textContent = layer.speed.toFixed(1) + '×';
+        saveState(); syncToProjector();
+      });
+      document.getElementById('rngScale').addEventListener('input', (e) => {
+        layer.scale = parseFloat(e.target.value);
+        document.getElementById('lblScale').textContent = layer.scale.toFixed(1) + '×';
+        saveState(); syncToProjector();
+      });
+      document.getElementById('btnCompile').addEventListener('click', () => {
+        layer.customGlsl = document.getElementById('txtGlsl').value;
+        const res = recompileLayerShader(layer);
+        const st = document.getElementById('shaderStatus');
+        if (res.ok) { st.className = 'shader-status ok'; st.textContent = 'Compiled OK'; saveState(); }
+        else { st.className = 'shader-status err'; st.textContent = res.error; }
+      });
+    }
+    updatePinReadouts();
+  }
+
+  function updatePinReadouts() {
+    const grid = document.getElementById('pinGrid');
+    const layer = getSelectedLayer();
+    if (!grid || !layer || layer.type !== 'quad') return;
+    const names = ['TL (0)', 'TR (1)', 'BR (2)', 'BL (3)'];
+    grid.innerHTML = layer.points.map((pt, i) => `
+      <div class="pin-box" style="${i === state.selectedPin ? 'border-color:var(--accent);' : ''}">
+        <strong>${names[i]}</strong>x:${pt.x.toFixed(3)} y:${pt.y.toFixed(3)}
+      </div>
+    `).join('');
+  }
+
+  function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function escapeAttr(s) { return escapeHtml(s).replace(/"/g, '&quot;'); }
+
+  /* ================= TOOLBAR BINDINGS ================= */
+  document.getElementById('btnAddQuad').addEventListener('click', addQuad);
+  document.getElementById('btnAddMask').addEventListener('click', addMask);
+  btnSnap.addEventListener('click', () => { state.snapEnabled = !state.snapEnabled; saveState(); renderUI(); });
+  btnGrid.addEventListener('click', () => { state.showGrid = !state.showGrid; saveState(); renderUI(); });
+  document.getElementById('btnUndo').addEventListener('click', undo);
+  document.getElementById('btnRedo').addEventListener('click', redo);
+  btnBlackout.addEventListener('click', () => {
+    state.blackout = !state.blackout;
+    syncToProjector(); renderUI();
+    showToast(state.blackout ? 'Blackout shutter ON' : 'Blackout shutter OFF');
+  });
+  chkLaserDot.addEventListener('change', (e) => {
+    state.laserDot = e.target.checked;
+    saveState(); syncToProjector();
+  });
+  aspectSelect.addEventListener('change', (e) => {
+    state.aspect = e.target.value;
+    saveState(); resizeStage(); syncToProjector();
+  });
+  document.getElementById('btnProjectorWin').addEventListener('click', openProjectorWindow);
+  document.getElementById('btnPresent').addEventListener('click', enterPresent);
+  document.getElementById('btnExitPresent').addEventListener('click', exitPresent);
+
+  document.querySelectorAll('[data-room]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      pushUndo();
+      runtimeCache.clear();
+      state.layers = buildRoomLayout(btn.getAttribute('data-room'));
+      state.selectedId = state.layers[0].id;
+      state.selectedPin = 0;
+      saveState(); syncToProjector(); renderUI();
+      showToast('Loaded room layout: ' + btn.textContent);
+    });
+  });
+
+  document.getElementById('btnExport').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'um361x-studio-project.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('Saved project JSON');
+  });
+
+  const projectInput = document.getElementById('projectFileInput');
+  document.getElementById('btnImport').addEventListener('click', () => projectInput.click());
+  projectInput.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (!Array.isArray(parsed.layers)) throw new Error('Invalid');
+        pushUndo();
+        runtimeCache.clear();
+        state = parsed;
+        saveState(); resizeStage(); syncToProjector(); renderUI();
+        showToast('Loaded project: ' + file.name);
+      } catch { showToast('Invalid project JSON'); }
+    };
+    reader.readAsText(file);
+  });
+
+  const leftSidebar = document.getElementById('leftSidebar');
+  const rightSidebar = document.getElementById('rightSidebar');
+  document.getElementById('btnToggleLeft').addEventListener('click', () => {
+    rightSidebar.classList.remove('open'); leftSidebar.classList.toggle('open');
+  });
+  document.getElementById('btnToggleRight').addEventListener('click', () => {
+    leftSidebar.classList.remove('open'); rightSidebar.classList.toggle('open');
+  });
+
+  window.addEventListener('resize', resizeStage);
+  window.onload = () => {
+    resizeStage();
+    renderUI();
+    requestAnimationFrame(renderFrame);
+  };
+})();
+</script>
+</body>
+</html>

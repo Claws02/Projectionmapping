@@ -1,0 +1,12 @@
+{
+  "name": "um361x-studio-tests",
+  "private": true,
+  "scripts": {
+    "test": "node t1.js && node t2.js && node t5.js && node t7.js && python3 test_bridge.py"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "gl": "^10.0.0-rc.4",
+    "jsdom": "^31.3.0"
+  }
+}

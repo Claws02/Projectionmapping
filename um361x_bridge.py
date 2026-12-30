@@ -111,7 +111,7 @@ class Control:
 
     def __init__(self, projector, sim=False):
         self.p, self.sim = projector, sim
-        self.model, self.lamp, self.lamp_read = "", {}, 0.0
+        self.model, self.lamp, self.lamp_read = "", {}, float("-inf")
         self.chosen = None  # (input name, the raw status it had) for models that report inputs differently
         self.state = {"type": "status", "online": None, "sim": sim}
 

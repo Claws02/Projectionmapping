@@ -1,0 +1,51 @@
+// media, capture, crop, key, trim, v2 migration, reload and link recovery, offline copy, resize and performance
+const H=require('./harness'); const {frame,at,pixels,sleep}=H; let pass=0,fail=0; const ok=(c,m,x='')=>{c?pass++:(fail++,console.log('FAIL',m,x))}; const near=(a,b,t=6)=>a.every((v,i)=>Math.abs(v-b[i])<=t);
+(async()=>{
+ const store={},eErr=[],oErr=[]; const P=JSON.parse(H.fs.readFileSync('old-presets.json'));
+ // a v2 project as the old studio saved it, with one untouched design and one edited shader
+ store['um361x_studio_state_v2']=JSON.stringify({aspect:'16:9',showGrid:true,snapEnabled:true,blackout:false,laserDot:false,selectedId:'q_1',selectedPin:0,layers:[
+  {id:'q_1',type:'quad',name:'TV wall',visible:true,locked:false,points:[{x:0,y:0},{x:.5,y:0},{x:.5,y:1},{x:0,y:1}],sourceType:'shader',shaderPreset:'sunset',customGlsl:P.sunset.code,speed:1.5,scale:1.2,opacity:.9,color:'#ec4899',mediaName:'',videoPaused:false,videoRate:1},
+  {id:'q_2',type:'quad',name:'Mine',visible:true,locked:true,points:[{x:.5,y:0},{x:1,y:0},{x:1,y:1},{x:.5,y:1}],sourceType:'shader',shaderPreset:'rings',customGlsl:P.rings.code.replace('22.0','40.0'),speed:1,scale:1,opacity:1,color:'#38bdf8',mediaName:'',videoPaused:false,videoRate:1},
+  {id:'m_3',type:'mask',name:'Door',visible:true,locked:false,points:[{x:.1,y:.1},{x:.2,y:.1},{x:.2,y:.2},{x:.1,y:.2}]}]});
+ const ed=H.open({storage:store,errors:eErr}),S=ed.__um361x,$=i=>ed.document.getElementById(i),L=()=>S.doc.layers;
+ ok(S.doc.aspect==='16:9'&&L().length===3,'v2 project opens'); ok(L()[0].glsl===null&&L()[0].preset==='sunset'&&L()[0].speed===1.5&&L()[0].color==='#ec4899','untouched v2 design moves to the new library with its settings'); ok(L()[1].glsl&&L()[1].glsl.includes('40.0')&&L()[1].locked,'edited v2 shader is kept word for word'); ok(S.doc.scenes.length===4,'v2 project gains four starter scenes'); ok(store['um361x_studio_state_v2'].includes('TV wall'),'old save is left alone');
+ const out=H.open({hash:'#output',w:1024,h:576,storage:store,errors:oErr}); const link=H.link(ed,out); S.out.win=link.outRef; await sleep(1200); const both=async(n=1)=>{for(let i=0;i<n;i++){await sleep(2);frame(ed);frame(out)}}; await both(3); const ogl=out.document.getElementById('outCanvas').__gl;
+ ok(pixels(ogl).some((v,i)=>i%4===0&&v>60),'v2 project draws on the projector'); 
+ // ---- picture file, crop, chroma key. jsdom decodes nothing, so give it pixels.
+ L().length=1; const q=L()[0]; q.opacity=1; q.points=[{x:0,y:0},{x:1,y:0},{x:1,y:1},{x:0,y:1}];
+ const img=(fn,w=64,h=64)=>{const d=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c=fn(x/w,y/h);d.set([...c,255],(y*w+x)*4)}return{w,h,data:d}};
+ let art=img((x,y)=>y<.5?(x<.5?[255,0,0]:[0,255,0]):(x<.5?[0,0,255]:[10,10,10]));
+ for(const w of [ed,out]){ w.Image=class{ constructor(){this.__px=art;this.naturalWidth=art.w;this.naturalHeight=art.h} set src(v){setTimeout(()=>this.onload&&this.onload(),1)} }; }
+ const f=new ed.File(['x'],'art.png',{type:'image/png'}); S.ui.sel=[q.id]; S.ui.tab='source'; await S.loadFile(f,[q]); await sleep(20); await both(2); await sleep(60); await both(4);
+ ok(near(at(ogl,.25,.25),[255,0,0])&&near(at(ogl,.75,.25),[0,255,0])&&near(at(ogl,.25,.75),[0,0,255]),'the projector shows a picture file (the old studio never did)',[at(ogl,.25,.25),at(ogl,.75,.25),at(ogl,.25,.75)]);
+ const insp=$('insp'),clickSel=s=>insp.querySelector(s).dispatchEvent(new ed.MouseEvent('click',{bubbles:true}));
+ clickSel('[data-key=green]'); await both(); ok(near(at(ogl,.75,.25),[0,0,0],1)&&near(at(ogl,.25,.25),[255,0,0]),'green key removes green and keeps red',[at(ogl,.75,.25),at(ogl,.25,.25)]);
+ clickSel('[data-key=black]'); await both(); ok(near(at(ogl,.75,.75),[0,0,0],1)&&near(at(ogl,.75,.25),[0,255,0]),'black key removes near-black',at(ogl,.75,.75)); clickSel('[data-key=off]');
+ const box=$('cropBox'); const pe=(t,x,y)=>box.dispatchEvent(new ed.PointerEvent(t,{clientX:x*300,clientY:y*160,bubbles:true})); pe('pointerdown',.5,0);pe('pointermove',1,.5);pe('pointerup',1,.5); await both(); ok(near(at(ogl,.2,.2),[0,255,0])&&near(at(ogl,.8,.8),[0,255,0]),'crop fills the surface with one quarter',[q.crop,at(ogl,.2,.2)]); clickSel('[data-do=uncrop]');
+ // ---- video: shared clock, trim, pause
+ const V=S.videoPos; const v={paused:false,rate:2,in:1,out:4,dur:10,t:100,p:3}; ok(Math.abs(V(v,101)-2)<1e-9,'video loops inside its trim points',V(v,101)); ok(V({...v,paused:true},500)===3,'paused video holds');
+ art=img(()=>[200,100,50]); const mk=w=>{const c=w.document.createElement.bind(w.document);w.document.createElement=t=>{const e=c(t);if(t==='video'){let ct=0;Object.defineProperties(e,{duration:{value:10},readyState:{value:4},videoWidth:{value:64},videoHeight:{value:64},currentTime:{get:()=>ct,set:x=>{ct=x;e.__seeks=(e.__seeks||0)+1}},__px:{get:()=>art},paused:{get:()=>!e.__playing}});let rate=1;Object.defineProperty(e,'playbackRate',{get:()=>rate,set:x=>{rate=x}});e.addEventListener('__x',()=>{});setTimeout(()=>e.dispatchEvent(new w.Event('loadeddata')),2);w.__v=e}return e}}; mk(ed);mk(out);
+ await S.loadFile(new ed.File(['v'],'clip.mp4',{type:'video/mp4'}),[q]); await sleep(20); await both(2); await sleep(40); await both(3); ok(near(at(ogl,.5,.5),[200,100,50]),'the projector plays a video file',at(ogl,.5,.5)); ok(q.video.dur===10&&q.video.out===10,'clip length is read');
+ clickSel('[data-do=play]'); await both(2); ok(q.video.paused&&ed.__v.paused&&out.__v.paused,'pause stops both windows'); ok(Math.abs(ed.__v.currentTime-out.__v.currentTime)<.05,'both hold the same frame',[ed.__v.currentTime,out.__v.currentTime]); clickSel('[data-do=play]'); await both(2); ok(out.__v.__playing,'play resumes'); const rt=insp.querySelector('[data-f="video.rate"]'); rt.value='2'; rt.dispatchEvent(new ed.Event('input',{bubbles:true})); await both(2); ok(out.__v.playbackRate>1.75&&ed.__v.playbackRate>1.75,'rate reaches both',[out.__v.playbackRate]);
+ const ti=insp.querySelector('[data-trim=in]'); ti.value='6'; ti.dispatchEvent(new ed.Event('input',{bubbles:true})); await both(2); ok(q.video.in===6&&out.__v.currentTime>=5.95,'moving the loop start moves the projector',[q.video.in,out.__v.currentTime]);
+ // ---- capture: stream object, both routes
+ const track=()=>{const t=new ed.EventTarget();t.label='YouTube';t.stop=()=>{t.stopped=true};t.clone=track;return t}; const stream=(a)=>{const vt=track(),at2=a?[track()]:[];return{getVideoTracks:()=>[vt],getAudioTracks:()=>at2,getTracks:()=>[vt,...at2]}};
+ art=img(()=>[20,220,180]); let id=S.addCapture(stream(true),[q]); ok(q.source==='capture'&&q.capture===id,'capture lands on the surface'); await both(3);
+ // no direct access → frames are posted
+ let shots=0; ed.createImageBitmap=async()=>{shots++;return{__px:art,close(){}}}; await both(4); for(let i=0;i<4;i++){S.captures.size; await sleep(5);} 
+ Object.defineProperty(ed.document,'hidden',{value:false,configurable:true});
+ link.edRef.__um361xStreams=ed.__um361xStreams; out.eval&&0; await sleep(2100); await both(3); ok(near(at(ogl,.5,.5),[20,220,180]),'captured screen shows on the projector (direct stream)',at(ogl,.5,.5));
+ delete link.edRef.__um361xStreams; const id2=S.addCapture(stream(false),[q]); art=img(()=>[240,40,90]); ed.MediaStreamTrackProcessor=class{constructor(){let k=0;this.readable={getReader:()=>({read:async()=>{await sleep(5);return ++k>40?{done:true}:{value:{displayWidth:64,displayHeight:64,close(){}},done:false}}})}}}; await both(3); await sleep(150); await both(4); ok(shots>1&&near(at(ogl,.5,.5),[240,40,90]),'captured screen shows on the projector (posted frames, as from a file on disk)',[shots,at(ogl,.5,.5)]);
+ S.captures.get(id2).stream.getVideoTracks()[0].dispatchEvent(new ed.Event('ended')); await sleep(10); await both(2); ok(/ended/.test(insp.textContent)&&!S.captures.has(id2),'an ended capture says so',insp.textContent.slice(0,80));
+ // ---- studio reload while the projector keeps running
+ S.doc.layers[0].source='shader';S.doc.layers[0].preset='matte';S.doc.layers[0].color='#00ff00';L()[0].cal.bright=1;L()[0].opacity=1;$('undo').disabled; ed.document.body.dispatchEvent(new ed.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})); await sleep(450); ed.__ch.close(); link.outRef.closed=true; 
+ await both(1); await sleep(3300); frame(out); ok(near(at(ogl,.5,.5),[0,255,0]),'projector keeps the show running with the studio gone',at(ogl,.5,.5));
+ const ed2=H.open({storage:store,errors:eErr}),S2=ed2.__um361x; for(let i=0;i<40&&!(S2.out.stat&&S2.out.stat.to);i++)await sleep(100); frame(ed2); ok(S2.out.stat&&/^Projector live/.test(ed2.document.getElementById('linkPill').textContent),'a reloaded studio finds the projector window again'); S2.doc.layers[0].color='#0000ff'; ed2.document.body.dispatchEvent(new ed2.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true})); await sleep(30); frame(out); ok(near(at(ogl,.5,.5),[0,0,255]),'and drives it',at(ogl,.5,.5));
+ // ---- detail changes and window resizes must never leave a blank frame on the wall
+ let blank=0,sizes=new Set(); const oc=out.document.getElementById('outCanvas'); for(let i=0;i<150;i++){ await sleep(28); if(i===60){out.innerWidth=900;out.dispatchEvent(new out.Event('resize'))} frame(out); sizes.add(oc.width); if(!near(at(ogl,.5,.5),[0,0,255]))blank++; } ok(!blank&&sizes.size>1,'no blank frame when detail or window size changes',[blank,[...sizes]]);
+ // ---- offline copy equals the page
+ const copy=S2.offlineCopy(); const grab=(h,a,b)=>h.slice(h.indexOf(a)+a.length,h.indexOf(b,h.indexOf(a))); ok(grab(copy,'<script id="studio-js">','</'+'script>')===grab(H.html,'<script id="studio-js">','</'+'script>'),'offline copy carries the same script'); H.fs.writeFileSync('/tmp/offline.html',copy);
+ // storage refused
+ const blk=[]; const ed3=H.open({storage:{},errors:blk,before:w=>Object.defineProperty(w,'localStorage',{get(){throw new Error('denied')}})}); await sleep(500); frame(ed3); ok(ed3.__um361x&&!ed3.document.getElementById('banner').hidden&&!blk.length,'blocked storage shows a banner and keeps working',blk[0]);
+ console.log('errors',eErr.slice(0,3),oErr.slice(0,3)); ok(!eErr.length&&!oErr.length,'no console errors'); console.log(`${pass} passed, ${fail} failed`); process.exit(fail?1:0);
+})().catch(e=>{console.log('CRASH',e);process.exit(2)})
