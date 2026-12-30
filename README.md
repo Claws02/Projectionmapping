@@ -18,11 +18,18 @@ The browser may ask to let the page reach this computer or your local network. A
 
 ## What was done
 - Rebuilt on WebGL2 on top of the first studio (`first-version.html`, untouched). Old projects open, edited shaders kept.
-- 27 designs, exact 4-corner warp, curved mesh 3x3 to 6x6, feathered masks, snapping, magnifier, undo, camera trace.
+- 28 designs, exact 4-corner warp, curved mesh 3x3 to 6x6, feathered masks, snapping, magnifier, undo, camera trace.
 - Video with trim, rate and colour key, screen capture with crop, audio reaction, shader editor, cue deck, JSON save.
 - Python bridge for power, HDMI 1/2, AV mute, eco mode and lamp hours. Bytes checked against NEC's UM361X tables.
 - Fixed from the first studio: pictures and video never reached the projector window, a hint label showed on it, arrow nudges could not be undone, and the two windows ran on separate clocks.
 - Fixed during testing: one black frame on the projector when the frame-rate guard lowered detail.
+
+## 3D environments
+Rooms that seem to sit behind the wall, first the **Cybernetic Clockwork Vault** (Design tab, **3D**). Give it one flat surface and set **Scale** for where people stand: 1.2 × picture height ÷ viewing distance.
+
+![The vault with music playing](docs/img/vault-music.jpg)
+
+[Checklist and measurements](docs/3D_CHECKLIST.md) · [Shader interface](docs/SHADER_INTERFACE.md) · [3D standard](docs/3D_STANDARD.md) · [Add another](docs/NEW_ENVIRONMENT.md)
 
 ## Checked, and not checked
 Checked by script in a simulated page with a real WebGL2 driver and no browser: both windows end to end, media, capture hand-off, save and load, every button, and the bridge with a practice projector.
@@ -34,7 +41,7 @@ Not checked, needs the real setup:
 - the bridge with the real projector
 
 ## Next
-1. Run System check with the projector window open and note anything not green.
+1. Run System check with the projector window open, once as usual and once with the vault on the wall, and note anything not green.
 2. Set brightness, gamma and black level on the wall with the calibration card.
 3. Try the bridge with the real projector.
 4. Possible: edge blending across two projectors, MIDI cues, a phone remote for the cue deck.
@@ -42,7 +49,8 @@ Not checked, needs the real setup:
 ## Files
 - `um361x-studio.html`: the studio, one file. `index.html` is the same file, so GitHub Pages can show it.
 - `um361x_bridge.py`: optional projector control.
-- `source/`: the parts. Edit these, then run `sh source/make.sh` to rebuild both HTML files.
-- `tests/`: needs Node and Python. Run `npm install` in that folder, then `xvfb-run -a npm test` on Linux.
+- `docs/`: how shaders plug in, the 3D standard, and its checklist.
+- `source/`: the parts. `03_environments.js` holds the 3D toolkit and scenes. Edit these, then run `sh source/make.sh` to rebuild both HTML files.
+- `tests/`: needs Node and Python. Run `npm install` in that folder, then `xvfb-run -a npm test` on Linux. `t8.js` checks the 3D environments, `bench.js` compares how heavy designs are.
   `t6.js` tests the control panel and needs `python um361x_bridge.py --simulate` running and `SITE=http://localhost`.
 - `first-version.html`: the original studio, unchanged.

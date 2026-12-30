@@ -329,7 +329,7 @@ class Renderer {
   /* Small still or moving picture of a design for the gallery. */
   thumb(key, w, h, phase, colors) {
     const gl = this.gl, d = D[key], o = this.program(d.code);
-    if (!gl || !this.done(o)) return null;
+    if (!gl || !this.ready(o) || !this.done(o)) return null;     // a big design may still be compiling: ask again later
     if (!this.th || this.th.w !== w) { this.th = { w, h, fb: gl.createFramebuffer(), t: gl.createTexture(), px: new Uint8Array(w * h * 4) }; gl.bindTexture(gl.TEXTURE_2D, this.th.t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, this.th.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.th.t, 0); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.th.fb); gl.viewport(0, 0, w, h); gl.disable(gl.BLEND);
     gl.useProgram(o.p);
