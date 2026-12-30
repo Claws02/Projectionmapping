@@ -1,9 +1,9 @@
 
 /* ============================ 19. BUTTONS, KEYS, FRAME LOOP ============================ */
 function togglePop(id, on) {
-  for (const p of ['camPop', 'audioPop', 'necPop']) if (p !== id) $(p).hidden = true;
+  for (const p of ['camPop', 'audioPop', 'necPop', 'showPop']) if (p !== id) $(p).hidden = true;
   const e = $(id); e.hidden = on === undefined ? !e.hidden : !on;
-  if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec })[id]();
+  if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec, showPop: paintShow })[id]();
 }
 document.querySelectorAll('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
 $('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); e.target.closest('.pop').hidden = true; } });
@@ -51,12 +51,14 @@ addEventListener('mousemove', () => { if (!document.body.classList.contains('pre
 function hotkey(k) {
   if (/^[1-9]$/.test(k)) { const s = doc.scenes[+k - 1]; if (s) playScene(s.id); else toast('Scene ' + k + ' is empty'); return true; }
   if (/^b$/i.test(k)) { setBlackout(!live.blackout); return true; }
+  if (/^w$/i.test(k)) { if (live.show) stopShow(); else playShow(); return true; }
+  if (k === ' ' && live.show) { pauseShow(); return true; }
   return false;
 }
 addEventListener('keydown', e => {
   const t = e.target, tn = t.tagName, typing = tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes(t.type));
   if (!$('dialog').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDialog(); } return; }
-  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
+  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
   if (typing) return;
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   const go = fn => { e.preventDefault(); fn(); };
@@ -69,7 +71,7 @@ addEventListener('keydown', e => {
   const n = e.shiftKey ? 10 : 1, slide = tn === 'INPUT' && t.type === 'range';
   if (!slide && k === 'arrowleft') go(() => nudge(-n, 0)); else if (!slide && k === 'arrowright') go(() => nudge(n, 0));
   else if (!slide && k === 'arrowup') go(() => nudge(0, -n)); else if (!slide && k === 'arrowdown') go(() => nudge(0, n));
-  else if (hotkey(e.key)) e.preventDefault();
+  else if (!(e.key === ' ' && (tn === 'BUTTON' || t.dataset.sc)) && hotkey(e.key)) e.preventDefault();
   else if (k === 'delete' || k === 'backspace') go(() => { const l = primary(); if (l && l.type === 'mask' && ui.pins.size) removePoints(l); else removeLayers(ui.sel.filter(i => !doc.layers.find(x => x.id === i).locked)); });
   else if (k === 'tab' && primary() && (document.activeElement === document.body || t === over)) go(() => { const l = primary(), m = pinsOf(l).length, i = ui.pins.size ? [...ui.pins][0] : e.shiftKey ? 0 : -1; ui.pins = new Set([mod(i + (e.shiftKey ? -1 : 1), m)]); paint(); });
   else if (k === '[') order(-1); else if (k === ']') order(1);
@@ -99,6 +101,7 @@ function frame(now) {
   const v = $('vpos'), l = v && primary();
   if (l) { const p = videoPos(l.video, t); v.textContent = p.toFixed(1) + ' / ' + (l.video.dur || 0).toFixed(1) + ' s'; const s = $('vseek'); if (document.activeElement !== s) s.value = p; }
   if (now - secondTick > 1000) { secondTick = now; media.tidy(); media.warm(out.warm || []); }
+  if (live.show) showTick(t);
   if (pace.count(now)) hud();
 }
 
@@ -107,7 +110,7 @@ if (!storageOk) banner('This browser is not letting the studio autosave. Use Sav
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
 fitStage(); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

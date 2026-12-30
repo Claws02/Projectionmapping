@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UM361X Projection Studio</title>
-<meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
+<meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. Includes a three minute show with music for one bare white wall. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
 <style id="studio-css">
 /* ============================ 1. LOOK ============================ */
 :root {
@@ -158,6 +158,13 @@ input[type=color] { width: 36px; height: 28px; border: 1px solid var(--line); bo
 .meter i { display: block; height: 9px; background: var(--app); border-radius: 4px; overflow: hidden; }
 .meter i::after { content: ''; display: block; height: 100%; width: calc(var(--v, 0) * 100%); background: var(--c, var(--blue)); }
 
+/* White wall show */
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.acts button { background: var(--app); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; min-height: 34px; cursor: pointer; text-align: left; font-size: 12.5px; display: flex; justify-content: space-between; gap: 6px; }
+.acts button:hover { border-color: #64748b; }
+.acts button.on { border-color: var(--blue); background: var(--blue-soft); }
+.acts small { font: 12px var(--mono); color: var(--soft); }
+
 /* Cue deck */
 #deck { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; min-height: 66px; }
 #cues { display: flex; gap: 7px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px; scrollbar-width: thin; }
@@ -238,6 +245,7 @@ body.present.moved #exitPresent { opacity: .95; }
     <button class="btn" id="saveBtn">Save</button>
     <button class="btn" id="loadBtn">Load</button>
     <input type="file" id="loadFile" accept=".json,application/json" hidden>
+    <button class="btn main" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
     <button class="btn" id="presentBtn" title="Full-screen this window (F)">Present</button>
     <button class="btn go" id="outBtn" title="Open the clean window to drag onto the projector (P)">Projector Output</button>
   </header>
@@ -306,6 +314,7 @@ body.present.moved #exitPresent { opacity: .95; }
     <section class="pop" id="camPop" hidden></section>
     <section class="pop" id="audioPop" hidden></section>
     <section class="pop" id="necPop" hidden></section>
+    <section class="pop" id="showPop" hidden></section>
   </div>
 
   <footer id="deck">
@@ -943,6 +952,322 @@ const PALETTES = [
   ['#ffffff', '#93c5fd', '#0b1226'], ['#fbbf24', '#f97316', '#3b1408'], ['#f43f5e', '#8b5cf6', '#22d3ee'], ['#e2e8f0', '#64748b', '#0f172a']
 ];
 
+/* ============================ 4b. THE WHITE WALL SHOW: ACTS ============================
+   Made for one blank wall. Every act keeps time with the music by itself: 100 beats a minute, so a beat is
+   0.6 s and a bar is 2.4 s, and u_time is the time since the act began. The picture's edges melt into the
+   dark, so nobody sees a screen. Nothing flashes more than three times a second. */
+CATS.splice(CATS.length - 1, 0, ['show', 'White wall show']);
+const SHOW_LIB = `
+const float BEAT=.6, BAR=2.4;
+float sat(float x){ return clamp(x,0.,1.); }
+float ss(float a,float b,float x){ return smoothstep(a,b,x); }
+float hit(float t,float k){ return t<0.?0.:exp(-mod(t,BEAT)*k); }
+float h1(float n){ return fract(sin(n*91.17)*4375.85); }
+float hc(vec2 c){ return fract(sin(dot(c,vec2(41.31,289.17)))*4758.54); }
+vec2 stageP(vec2 uv){ return vec2((uv.x-.5)*u_aspect,.5-uv.y); }
+float melt(vec2 uv,float w){ vec2 q=abs(uv-.5)*vec2(u_aspect,1.), b=vec2(.5*u_aspect,.5); float R=.17; vec2 k=max(q-b+R,0.); float d=R-length(k); d+=(noise(uv*vec2(u_aspect,1.)*11.)-.5)*w*.22; d=ss(0.,w,d); return d*d*(1.6-.6*d); }
+float plaster(vec2 p){ return noise(p*9.)*.6+noise(p*31.)*.28+noise(p*83.)*.12; }
+vec3 film(vec3 c){ c=max(c,0.)*.78; c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); c=pow(clamp(c,0.,1.),vec3(.50)); float l=dot(c,vec3(.3,.59,.11)); return clamp(mix(vec3(l),c,1.22),0.,1.); }
+vec3 hue(float h){ return .5+.5*cos(6.2832*(h+vec3(0.,.33,.67))); }
+`;
+/* The wall as a field of real blocks: a ray walks the grid, and a second one walks to each light for its shadow. */
+const SHOW_WALL = `
+const float G=.1111, EYE=2.1;
+float rise(vec2 c,float t);
+struct Hit{ vec3 p; vec3 n; vec2 c; float h; float side; };
+Hit castWall(vec2 p,float t){
+  float top=.42; float s0=1.-top/EYE; vec2 o=p*s0/G+vec2(.0,.5), d=p/G; d+=vec2(equal(d,vec2(0.)))*1e-5;
+  vec2 c=floor(o), st=sign(d), tm=(c+max(st,0.)-o)/d, td=abs(1./d); float s=0.,z=top; vec3 n=vec3(0,0,1); Hit r;
+  float h=0.;
+  for(int i=0;i<11;i++){
+    h=rise(c,t); z=top-EYE*s;
+    if(z<h&&i>0){ r.side=1.; break; }
+    float e=min(tm.x,tm.y), k=(top-h)/EYE;
+    if(k<=e){ s=max(k,0.); n=vec3(0,0,1); r.side=0.; z=h; break; }
+    s=e; if(tm.x<tm.y){ tm.x+=td.x; c.x+=st.x; n=vec3(-st.x,0,0); } else { tm.y+=td.y; c.y+=st.y; n=vec3(0,-st.y,0); }
+  }
+  r.p=vec3(p*(s0+s),top-EYE*s); r.n=n; r.c=c; r.h=h; return r;
+}
+float shade(vec3 p,vec2 c0,vec3 l,float t){
+  vec3 q=l-p; vec2 o=p.xy/G+vec2(0.,.5), d=q.xy/G; d+=vec2(lessThan(abs(d),vec2(1e-4)))*2e-4;
+  vec2 c=c0, st=sign(d), tm=(c+max(st,0.)-o)/d, td=abs(1./d); float a=1.;
+  for(int i=0;i<9;i++){
+    float s=min(tm.x,tm.y); if(s>=1.) break;
+    if(tm.x<tm.y){ tm.x+=td.x; c.x+=st.x; } else { tm.y+=td.y; c.y+=st.y; }
+    float z=p.z+q.z*s; if(z>.42) break;
+    a=min(a,sat((z-rise(c,t))/(.012+.10*s)+.5));
+  }
+  return a;
+}
+vec3 lightWall(Hit h,float t,vec3 l1,vec3 c1,vec3 l2,vec3 c2,vec3 amb,float seam,vec3 seamC,float bump){
+  vec2 g=h.p.xy/G+vec2(0.,.5), f=g-h.c-.5; vec3 n=h.n; float ao=1.;
+  if(h.side<.5){
+    float e=.0035; vec2 b=h.p.xy+h.c*bump*.0; float a=plaster(b);
+    n=normalize(vec3((a-plaster(b+vec2(e,0)))/e*.010,(a-plaster(b+vec2(0,e)))/e*.010,1.));
+    vec2 v=abs(f), k=smoothstep(.455,.5,v)*bump; n=normalize(n+vec3(sign(f)*k*.9,0.));
+    for(int i=0;i<4;i++){ vec2 q=i<2?vec2(float(i)*2.-1.,0.):vec2(0.,float(i)*2.-5.); float up=max(0.,rise(h.c+q,t)-h.h); ao*=1.-.75*sat(up*7.)*exp(-(.5-dot(f,q))*5.); }
+  } else ao=.35+.65*ss(-.02,.16,h.p.z-rise(h.c+h.n.xy,t));
+  vec3 col=amb*ao;
+  vec3 q=l1-h.p; float d=dot(q,q); col+=c1*max(dot(n,q)/sqrt(d),0.)/(.05+d)*shade(h.p+h.n*.002,h.c,l1,t)*mix(ao,1.,.5);
+  q=l2-h.p; d=dot(q,q); col+=c2*max(dot(n,q)/sqrt(d),0.)/(.05+d)*shade(h.p+h.n*.002,h.c,l2,t)*mix(ao,1.,.5);
+  col*=.86+.14*plaster(h.p.xy*1.7+h.c*.37*bump);
+  vec2 v=abs(f); float line=max(ss(.44,.5,v.x),ss(.44,.5,v.y));
+  return col+seamC*seam*(line*line+(h.side>.5?1.4*ss(.10,-.25,h.p.z):0.));
+}
+`;
+/* A long vaulted hall behind the wall, lit by lamps that drift through it. */
+const SHOW_HALL = `
+float hallMap(vec3 p){
+  float z=mod(p.z+1.5,3.)-1.5, x=abs(p.x);
+  float col=length(vec2(x-1.7,z))-.205;
+  float cap=max(max(abs(x-1.7),abs(z))-.31,min(abs(p.y+.92)-.12,abs(p.y-.62)-.09));
+  float zz=1.5-abs(z), open=p.y<.7?1.24-zz:1.24-length(vec2(zz,p.y-.7));
+  float arc=max(max(abs(x-1.7)-.2,open),.62-p.y); arc=max(arc,p.y-3.);
+  float vy=p.y-1.35, rib=.09*ss(.2,.14,abs(z));
+  float roof=vy>0.?1.98-rib-length(vec2(p.x,vy)):9.;
+  roof=x>1.95?2.3-p.y+.2:roof;
+  float side=3.3-x+.12*ss(.9,.86,abs(z))*ss(1.5,1.4,abs(p.y-.4));
+  return min(min(min(col,cap),min(arc,roof)),min(side,p.y+1.));
+}
+vec3 lampAt(float k,float t){ return vec3(.75*sin(k*2.4+t*.5),.15+.45*sin(k*1.7+t*.7),k*4.); }
+vec3 hallTrace(vec3 ro,vec3 rd,float t,int steps,out float dist,out vec3 pos){
+  float d=0.; vec3 glow=vec3(0.);
+  for(int i=0;i<64;i++){ if(i>=steps) break; float m=hallMap(ro+rd*d); if(m<.0022*d+.0015||d>22.) break; d+=m; }
+  dist=d; pos=ro+rd*d;
+  float k0=floor(ro.z/4.)+0.;
+  for(int i=0;i<5;i++){ vec3 l=lampAt(k0+float(i),t); float b=dot(l-ro,rd); if(b>0.&&b<d+.3){ float r=length(ro+rd*b-l); glow+=vec3(1.,.62,.28)*(.0022/(r*r+.0006)+.02/(r+.12))*exp(-b*.09); } }
+  return glow;
+}
+vec3 hallShade(vec3 p,vec3 rd,float d,float t,vec3 warm,bool fine){
+  vec2 e=vec2(1.,-1.); float h=.004; vec3 n=normalize(e.xyy*hallMap(p+e.xyy*h)+e.yyx*hallMap(p+e.yyx*h)+e.yxy*hallMap(p+e.yxy*h)+e.xxx*hallMap(p+e.xxx*h));
+  if(fine&&p.y>-.8&&p.y<.53&&abs(n.y)<.1){ vec2 v=vec2(abs(p.x)-1.7,mod(p.z+1.5,3.)-1.5); if(dot(v,v)<.046){ float a=atan(v.y,v.x); vec2 side=normalize(vec2(-v.y*sign(p.x),v.x)); n.xz=normalize(n.xz+side*.8*sin(a*12.)); } }   // fluted columns
+  vec3 al=vec3(.74,.70,.64)*(.75+.25*noise(p.xy*7.+p.z*3.)); float ao=fine?sat(hallMap(p+n*.16)/.16)*.6+.4*sat(hallMap(p+n*.5)/.5):sat(hallMap(p+n*.3)/.3);
+  vec3 c=al*vec3(.016,.026,.055)*ao*(1.+.6*n.y);
+  float k=floor(p.z/4.+.5);
+  for(int i=-1;i<2;i++){ vec3 q=lampAt(k+float(i),t)-p; float r=dot(q,q); c+=al*warm*max(dot(n,q)/sqrt(r),0.)/(.3+r)*ao; }
+  float wz=mod(p.z+1.5,3.)-1.5, win=ss(3.05,3.28,abs(p.x))*ss(1.5,1.44,abs(p.y-.4))*ss(.9,.86,abs(wz)); win*=.12+.88*ss(.03,.05,abs(abs(wz)-.43))*ss(.025,.045,abs(fract(p.y*1.25)-.5)); c*=1.-.8*ss(3.0,3.2,abs(p.x)); c+=mix(vec3(.05,.16,.55),vec3(.45,.62,1.),ss(-.9,1.8,p.y))*.62*win;
+  c+=al*vec3(.05,.15,.42)*max(sign(p.x)*n.x,0.)*.5*ao;
+  return mix(vec3(.035,.10,.26),c,exp(-d*d*.0045));
+}
+vec3 hall(vec2 p,float t){
+  float over=ss(23.4,32.,t), rushing=over*(1.-over)*4.;                         // the whole room turns over once
+  float z=t*.55+1.2+9.*over; vec3 ro=vec3(.35*sin(t*.23)*(1.-rushing),-.05+.12*sin(t*.31)+.25*rushing,z);
+  vec3 rd=normalize(vec3(p.x+.10*sin(t*.23+.8),p.y+.03,.82-.20*rushing)); rd.xy=rot(.05*sin(t*.2)+6.2832*over)*rd.xy;
+  float d; vec3 q; vec3 g=hallTrace(ro,rd,t,46,d,q); vec3 warm=vec3(1.9,1.05,.5);
+  vec3 c=hallShade(q,rd,d,t,warm,true);
+  if(q.y<-.985&&d<18.){ vec3 r=reflect(rd,normalize(vec3((noise(q.xz*5.)-.5)*.012,1.,(noise(q.zx*5.+9.)-.5)*.012))); float d2; vec3 q2; vec3 g2=hallTrace(q+vec3(0,.02,0),r,t,20,d2,q2);
+    float fr=.16+.6*pow(1.-sat(-rd.y),4.); float tile=ss(.485,.5,max(abs(fract(q.x)-.5),abs(fract(q.z)-.5))); c=c*(1.-.5*tile)+fr*(hallShade(q2,r,d+d2,t,warm,false)+g2); }
+  return c+g;
+}
+`;
+const act = (key, name, bars, code) => design(key, 'show', name, ['#ffffff', '#ffb066', '#4cc3ff'], code, { act: true, bars });
+
+/* Acts 1 and 2. A light wakes, finds the wall, and the wall starts to move. */
+act('showwall', 'The Wall Wakes', 20, SHOW_LIB + SHOW_WALL + `
+float M(float a,float b,float t){ return ss(a-.35,a+.35,t/BAR-8.)*(1.-ss(b-.35,b+.35,t/BAR-8.)); }
+float rise(vec2 c,float t){
+  float b=t/BAR-8.; if(b<-.2) return 0.;
+  float k=floor(t/BEAT), f=fract(t/BEAT), h=0., r=length(c*vec2(1.,1.)), m;
+  m=M(0.,3.4,t); if(m>0.){ float env=ss(0.,.18,f)*(1.-ss(.55,1.,f)), q=hc(c+k*3.7); float many=.09+.13*b; h+=m*env*(step(1.-many,q)*.26-step(q,many*.6)*.2); }
+  m=M(3.4,6.4,t); if(m>0.) h+=m*.17*sin(r*1.15-(t-26.)*4.2)*ss(0.,2.,r+1.5)*(.75+.35*exp(-f*4.));
+  m=M(6.4,8.4,t); if(m>0.) h+=m*(.12*sin(c.x*.62+t*2.1)+.10*sin(c.y*.8-c.x*.3-t*1.7));
+  m=M(8.4,12.4,t); if(m>0.){ vec2 q=vec2(4.3*sin(t*.9+.4),2.5*sin(t*1.33)); float push=.62+.38*exp(-f*3.2); h+=m*.36*push*exp(-dot(c-q,c-q)*.10); h+=ss(10.6,12.,b)*(hc(c+floor(t*15.))-.5)*.11; }
+  return h;
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,48.4), b=t/BAR;
+  float wake=ss(.25,1.4,b), grid=ss(5.2,7.6,b)*(1.-ss(8.6,10.,b));
+  vec2 o=vec2(.46*sin(t*.41-1.2),.24*sin(t*.63+.2))*ss(.7,2.4,b); o=mix(o,vec2(0.,.02),ss(6.6,7.8,b));
+  Hit h=castWall(p,t); float blocks=ss(6.,8.,b);
+  float near=.055+.13*ss(1.,5.,b); vec3 warm=vec3(1.,.66,.36), cool=vec3(.42,.70,1.);
+  vec3 l1=vec3(o,near), c1=warm*(.012+.05*ss(1.,5.,b))*wake*(1.+.15*sin(t*5.)*.4);
+  float ph=t*.55; vec3 a1=vec3(.85*cos(ph),.48*sin(ph*1.3)+.1,.40), a2=vec3(-.8*cos(ph*.8+.6),-.42*sin(ph)-.05,.52);
+  float mv=ss(7.4,9.,b); l1=mix(l1,a1,mv); c1=mix(c1,vec3(1.,.60,.30)*.34,mv);
+  vec3 c2=vec3(.16,.42,1.)*.24*mv; float br=b-8., leak=ss(9.4,12.,br);
+  c1*=1.-.55*leak; c2*=1.-.35*leak;
+  vec3 seamC=mix(vec3(1.,.62,.26),vec3(1.,.40,.12),leak);
+  float reach=ss(0.,.18,(b-5.2)*.42-length(p-o)); float seam=grid*reach*(1.4+.8*hit(t,4.))+leak*2.6*(.55+.45*hit(t,3.));
+  vec3 c=lightWall(h,t,l1,c1,a2,c2,vec3(.006,.010,.02)*(ss(3.,7.,b)+2.2*mv),seam*.5,seamC,blocks);
+  float d=length(p-o), orb=(1.-mv)*ss(.0,.5,b); float pop=1.+1.5*exp(-abs(b-.5)*9.);
+  c+=warm*orb*pop*(.00016/(d*d+.00006)+.0035/(d+.03));
+  for(int i=1;i<9;i++){ float s=float(i)*.11, tt=t-s; vec2 q=vec2(.46*sin(tt*.41-1.2),.24*sin(tt*.63+.2))*ss(.7,2.4,tt/BAR); q=mix(q,vec2(0.,.02),ss(6.6,7.8,tt/BAR)); q+=vec2(h1(float(i))-.5,h1(float(i)+7.)-.5)*.02*s*6.; float e=length(p-q); c+=warm*orb*.00001*(9.-float(i))/(e*e+.00003); }
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+/* Act 3. Light finds the cracks, and the wall gives way to the hall behind it. */
+const SHOW_SHARDS = `
+vec2 seed(vec2 c){ return c+.5+.42*(vec2(hc(c),hc(c+31.7))-.5)*2.; }
+/* The nearest two shard centres: x is distance to the crack, yz the shard. */
+vec3 shardAt(vec2 q){ vec2 c=floor(q),b=vec2(0.); float d1=9.,d2=9.; vec2 s1=vec2(0.); for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 g=c+vec2(x,y),s=seed(g); float d=dot(q-s,q-s); if(d<d1){ d2=d1; d1=d; b=g; } else if(d<d2) d2=d; } return vec3(sqrt(d2)-sqrt(d1),b); }
+`;
+act('showbreak', 'The Wall Breaks', 8, SHOW_LIB + SHOW_SHARDS + SHOW_HALL + `
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv), hitAt=vec2(.10,.03); float t=mod(u_time,19.2), b=t/BAR, N=6.5, go=t-2.*BAR;
+  float shake=(exp(-t*3.)+exp(-max(t-BAR,0.)*3.)*step(BAR,t)+1.6*exp(-max(go,0.)*3.)*step(0.,go))*.012; p+=shake*vec2(sin(t*71.),cos(t*83.));
+  vec3 c=vec3(0.); float cover=0.; vec3 face=vec3(0.);
+  if(go<4.6){
+    vec2 q=p*N, base=floor(q); float best=-9.;
+    for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
+      vec2 g=base+vec2(x,y), s=seed(g); float r=length(s/N-hitAt), k=hc(g+5.3), T=max(0.,go-r*1.5-k*.28);
+      float e=T*T, sc=1./(1.+1.5*T+1.6*e); vec2 mid=s+vec2((k-.5)*.5*min(T,1.2),-min(e*.8,.9))+normalize(s/N-hitAt+1e-4)*min(T*.35,.35);
+      vec2 d=q-mid; float a=(hc(g+9.1)-.5)*4.*T; d=rot(a)*d; float tip=cos(T*(1.6+2.*k)); d.x/=max(abs(tip),.12); d/=sc;
+      if(dot(d,d)>1.9) continue;
+      vec3 v=shardAt(s+d); if(v.y!=g.x||v.z!=g.y) continue;
+      if(sc<=best) continue; best=sc; float edge=v.x; vec2 w=(s+d)/N;
+      float grow=ss(0.,.10,(b<1.?.16+.30*ss(0.,.25,b):.46+.9*ss(1.,1.22,b))-length(w-hitAt)-.05*noise(w*9.));
+      float gap=(.012+.07*ss(1.,2.,b))*grow; float line=ss(gap+.02,gap*.4,edge)*grow, halo=exp(-edge*9.)*grow;
+      vec3 lit=vec3(.95,.84,.72)*(.06+.27*exp(-dot(w,w)*2.6))*(.78+.22*plaster(w*1.7));
+      lit*=1.+(k-.5)*.35*grow; lit*=mix(1.,.25+.75*abs(tip),ss(0.,.4,T))*mix(1.,.45,sat(T));
+      vec3 fire=vec3(1.,.36,.07); lit+=fire*halo*(.35+.9*ss(.8,2.,b))*(1.-sat(T*1.2)); lit+=vec3(1.,.62,.22)*line*(1.8+2.6*ss(1.,2.,b));
+      face=lit; cover=1.-ss(1.7,2.7,T);
+    }
+  }
+  vec3 room=vec3(0.); if(go>-.05&&cover<.999) room=hall(p,go)*mix(1.9,1.,ss(0.,2.,go));
+  c=mix(room,face,cover);
+  if(go>0.){ float d=length(p-hitAt); c+=vec3(1.,.72,.42)*(2.2*exp(-go*2.4)*exp(-d*1.6)); float ring=d-go*1.1; c+=vec3(1.,.8,.55)*exp(-ring*ring*220.)*.5*exp(-go*1.8);
+    for(int i=0;i<18;i++){ float k=float(i), a=h1(k)*6.2832, v=.35+.9*h1(k+3.); vec2 q=hitAt+vec2(cos(a),sin(a))*v*(1.-exp(-go*1.6))+vec2(0.,-.16*go*go); float e=length(p-q); c+=vec3(1.,.75,.45)*.00005/(e*e+.00004)*exp(-go*1.1); } }
+  c+=vec3(1.,.80,.55)*1.2*exp(-t*8.);
+  return film(c*1.15)*melt(uv,.10);
+}`);
+
+/* Act 4. Depth where there was none. */
+act('showhall', 'The Room Behind', 10, SHOW_LIB + SHOW_HALL + `
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,24.); vec3 c=hall(p,t+14.4);
+  float dust=0.; for(int i=0;i<3;i++){ float k=float(i)+1.; vec2 q=p*(5.+3.*k)+vec2(sin(t*.2+k)*.6,-t*.10*k); vec2 g=floor(q); vec2 f=fract(q)-.5-.35*(vec2(hc(g),hc(g+7.))-.5)*2.; dust+=.0009/(dot(f,f)+.0009)*step(.6,hc(g+3.))*(.5+.5*sin(t*1.7+hc(g)*30.)); }
+  c+=vec3(1.,.78,.5)*dust*.22;
+  return film(c*1.15)*melt(uv,.10);
+}`);
+
+/* Act 5. The hall floods, and something glows in the deep. */
+act('showflood', 'The Flood', 10, SHOW_LIB + SHOW_HALL + `
+float ripple(vec2 q,float t){ float a=0.; mat2 m=mat2(.8,-.6,.6,.8); q*=3.; for(int i=0;i<3;i++){ q=m*q+t*.35; q+=.55*sin(q.yx*1.6+t*.7+float(i)*1.3); a+=.5+.5*sin(q.x)*sin(q.y); } return pow(a/3.,3.)*2.2; }
+vec3 jelly(vec2 p,float t,float k){
+  float beat=t*1.6+k*2.1, pul=.5+.5*sin(beat); vec2 q=p; q.x/=.80+.20*pul; q.y/=1.08-.16*pul;
+  float r=length(q), a=atan(q.x,q.y), dome=ss(1.,.93,r)*ss(-.30,-.12,q.y-.10*cos(a*8.)*.35);
+  vec3 tint=mix(vec3(.25,.75,1.),vec3(1.,.38,.85),h1(k+2.)), c=vec3(0.);
+  float rim=exp(-abs(r-.95)*13.)*ss(-.3,0.,q.y), ribs=pow(.5+.5*cos(a*11.),6.);
+  c+=tint*dome*(.16+.55*pow(r,3.)+.32*ribs*r+.7*exp(-dot(q-vec2(0,.22),q-vec2(0,.22))*9.)*(.6+.6*pul));
+  c+=mix(tint,vec3(1.),.5)*rim*.9;
+  if(p.y<.2){ for(int i=0;i<7;i++){ float j=float(i)-3., y=-p.y, x=j*.20*(.86+.14*pul)+.13*sin(y*2.4-beat*1.0+j*1.1)*y*.7; float w=.012+.012*y; float len=2.2+.8*h1(j+k); c+=tint*exp(-pow((p.x-x)/w,2.)*.5)*ss(-.12,.1,y)*ss(len,.4,y)*.75; }
+    for(int i=0;i<3;i++){ float j=float(i)-1., y=-p.y, x=j*.17+.10*sin(y*4.-beat*1.3+j*2.); float w=.05+.03*sin(y*15.+j*4.-beat); c+=mix(tint,vec3(1.,.8,.9),.4)*exp(-pow((p.x-x)/w,2.))*ss(-.1,.1,y)*ss(1.5,.2,y)*.32; } }
+  return c+tint*.10*exp(-dot(p,p)*.9);
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,26.6), b=t/BAR;
+  float lvl=-.62+1.35*ss(.1,4.2,b), wave=.020*sin(p.x*9.+t*2.6)+.012*sin(p.x*17.-t*3.4)+.03*sin(p.x*2.7+t*1.4), line=lvl+wave-p.y;
+  float deep=ss(3.4,6.,b); vec3 c=vec3(0.); float under=ss(-.002,.002,line);
+  if(deep<1.){ vec2 q=p; if(line>0.) q+=vec2(sin(p.y*22.+t*2.7),cos(p.x*19.+t*2.2))*.011*ss(0.,.12,line); c=hall(q,t+38.4); }
+  float fog=1.-exp(-max(line,0.)*2.4); vec3 sea=mix(vec3(.02,.26,.38)*(1.-.45*deep),vec3(.002,.018,.075),sat(.45-p.y*.8+deep*.30));
+  vec3 w=mix(c*vec3(.30,.85,.95),sea,max(fog*.65,deep)); w+=vec3(.35,1.,.95)*ripple(p*vec2(1.,1.6),t)*(.30*(1.-deep)+.05)*ss(-.6,.6,p.y+.2);
+  c=mix(c,w,under); c+=vec3(.65,1.,1.)*exp(-abs(line)*150.)*(1.-ss(4.,4.4,b))*1.1; c+=vec3(.2,.6,.7)*exp(-abs(line)*18.)*.35*(1.-ss(4.,4.4,b));
+  if(deep>0.){
+    vec2 s=p-vec2(.1,.95); float a=atan(s.x,-s.y), ray=0.; for(int i=0;i<3;i++){ float k=float(i); ray+=noise(vec2(a*(7.+5.*k)+k*9.+t*.12*(k-1.),t*.18+k)); } ray=pow(ray/3.,2.5)*2.4;
+    c+=deep*vec3(.05,.30,.46)*ray*ss(-.75,.5,p.y);
+    for(int i=0;i<6;i++){ float k=float(i), z=1.-.13*k; vec2 at=vec2(sin(k*1.9+.4)*.55+.07*sin(t*.31+k),-1.15+.115*(t-8.+k*.9)*(.75+.3*h1(k+4.))+.30*h1(k+9.)); if(k<1.) at=vec2(.04+.05*sin(t*.4),-1.15+1.2*ss(3.6,7.6,b)+.03*(t-18.)*ss(7.,8.,b)); float sz=k<1.?.21:.05+.085*h1(k*3.1+1.); vec2 q=(p-at)/sz; if(dot(q,q)<16.) c+=deep*jelly(rot(.16*sin(t*.5+k))*q,t,k)*(k<1.?1.15:.35+.4*z); }
+    for(int i=0;i<3;i++){ float k=float(i)+1.; vec2 q=p*(6.+4.*k)+vec2(.5*sin(t*.3+k),-t*.22*k), g=floor(q), f=fract(q)-.5-.7*(vec2(hc(g),hc(g+7.))-.5); c+=deep*vec3(.4,1.,.9)*.0012/(dot(f,f)+.0012)*step(.62,hc(g+3.))*(.4+.6*pow(.5+.5*sin(t*1.9+hc(g)*40.),3.))*.6; }
+  }
+  return film(c*1.2)*melt(uv,.10);
+}`);
+
+/* Act 6. The lights in the water turn out to be stars. */
+act('showsky', 'The Galaxy', 10, SHOW_LIB + `
+float stars(vec2 q,float dens){ vec2 g=floor(q), f=fract(q)-.5-.7*(vec2(hc(g),hc(g+7.))-.5); float s=hc(g+3.); float d=dot(f,f), m=.0007+.0022*pow(hc(g+13.),6.); vec2 e=.5-abs(fract(q)-.5); return step(1.-dens,s)*m/(d+.0005)*ss(.0,.16,min(e.x,e.y)); }
+vec3 disk(vec2 q,float t){
+  float r=length(q), a=atan(q.y,q.x), w=a-2.35*log(r+.05)+t*.22; float arm=pow(.5+.5*cos(w*2.),2.2), arm2=pow(.5+.5*cos(w*2.+1.1),3.);
+  vec2 s=rot(-t*.11)*q; s=rot(-.5*log(r+.12))*s; float cl=fbm(s*5.5+3.), fine=fbm(s*15.);
+  float body=exp(-r*1.9)*(.10+1.5*arm*(.25+1.15*cl)); float dust=ss(.42,.72,fbm(s*7.+vec2(9.,2.)))*arm2*ss(.12,.4,r);
+  vec3 c=mix(vec3(1.,.62,.30),mix(vec3(.12,.30,1.),vec3(.80,.16,.95),ss(.3,.62,cl)),ss(.05,.50,r))*body*(1.-.80*dust)*.85;
+  c+=vec3(1.,.30,.48)*pow(fine,5.)*arm*exp(-r*1.5)*5.; c+=vec3(.75,.88,1.)*pow(noise(s*64.),13.)*(arm+.12)*exp(-r*1.1)*5.;
+  c+=vec3(1.,.70,.38)*(.0085/(r*r+.010)+.22*exp(-r*6.)); return c;
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,24.), b=t/BAR; vec3 c=vec3(0.);
+  float born=ss(0.,3.,b), rush=ss(6.6,9.2,b);
+  float roll=.35+t*.03+rush*.5; vec2 q=rot(roll)*p; float tilt=mix(.34,.72,ss(1.5,8.,b)), zoom=mix(2.5,1.15,ss(0.,7.5,b));
+  float R=.25*ss(6.4,8.9,b)*(1.-ss(9.25,9.72,b)), pr=length(p); vec2 bent=q*(1.-min(R*R*1.9/(pr*pr+1e-4),1.6));
+  for(int i=0;i<4;i++){ float k=float(i), z=fract(k*.25+t*(.018+.05*rush)); float g=mix(16.,2.5,z); c+=mix(vec3(.6,.75,1.),vec3(1.,.85,.7),h1(k))*stars(bent*g+k*17.3,.35)*ss(0.,.25,z)*ss(1.,.75,z)*.9; }
+  c+=(vec3(.030,.010,.10)*pow(fbm(bent*2.+t*.03),2.)*2.+vec3(.0,.025,.07)*pow(fbm(bent*3.-t*.02+7.),2.)*2.)*born;
+  if(born>0.){ vec2 d=vec2(bent.x,bent.y/tilt)*zoom; for(int i=0;i<3;i++){ vec2 o=d+vec2(0.,(float(i)-1.)*.045*(1.-tilt)); c+=disk(o,t*(1.+rush*.8))*born*.36*(1.-.55*rush); } }
+  if(R>.0005){
+    float a=atan(q.y,q.x), x=(pr-R)/R; c*=ss(-.02,.10,x);                       // nothing leaves the hole
+    vec2 e=rot(-.25)*p; float side=1.-.62*e.x/(pr+.001);                           // the side turning toward us is brighter
+    float swirl=.55+.45*noise(vec2(a*3.+t*3.-x*2.,x*9.-t*.6))+.35*noise(vec2(a*9.+t*5.,x*22.));
+    vec3 hot=mix(vec3(1.,.30,.05),vec3(1.,.86,.62),exp(-abs(x-.10)*4.));
+    c+=hot*(1.9*exp(-abs(x-.055)*34.)+.75*exp(-max(x,0.)*3.4)*ss(-.03,.06,x)*swirl)*side;
+    float band=e.y/(R*.13), run=abs(e.x)/R; vec3 front=hot*exp(-band*band)*ss(2.6,1.1,run)*(.55+.65*noise(vec2(e.x*30.-t*9.,e.y*120.)))*side*1.5; c=mix(c,c*.25,exp(-band*band)*ss(2.4,1.1,run)*.6)+front;
+  }
+  float burst=ss(9.45,9.70,b)*(1.-ss(9.70,9.76,b)); c+=vec3(1.,.85,.65)*burst*.0012/(pr*pr+.0004);
+  return film(c*1.25)*melt(uv,.10)*(1.-ss(9.70,9.76,b));
+}`);
+
+/* Act 7. Everything the projector has. Six looks, two bars each, cut on the beat. */
+act('showpower', 'Full Power', 12, SHOW_LIB + SHOW_WALL + `
+float rise(vec2 c,float t){ float f=fract(t/BEAT), k=floor(t/BEAT); float r=max(abs(c.x),abs(c.y)); float a=.18*sin(r*1.3-t*5.236)*(.4+.9*exp(-f*3.)); return a+step(.80,hc(c+k*2.3))*.20*exp(-f*2.6); }
+vec3 look0(vec2 p,float t){ vec3 c=vec3(0.); float fly=t*1.65; float A=atan(p.y,p.x)*7.64, ra=length(p), id0=floor(A); for(int j=0;j<2;j++){ float m=float(j), lane=hc(vec2(id0,m)); float run=fract(log(ra+.02)*.9-t*(1.1+lane)+lane*7.); c+=hue(lane*.35+.55)*ss(.5,.1,abs(fract(A)-.5))*pow(run,9.)*ss(.05,.5,ra)*1.1; } for(int i=0;i<13;i++){ float k=float(i), z=k*.8-fract(fly)*.8+.12, id=floor(fly)+k; float s=.62/z; vec2 q=rot(.20*sin(id*.35+t*.4)+id*.13)*p; float d=max(abs(q.x)/1.25,abs(q.y))-s*.72; float w=.011*s+.0015; vec3 h=hue(id*.071+.55); float fog=exp(-z*.20)*ss(.0,.35,z); c+=h*fog*(ss(w*1.6,w*.4,abs(d))*1.7+.010*s/(abs(d)+.012*s+.004)*.55)*(.55+1.1*step(.66,h1(id))*hit(t,3.)+.35); } return c+vec3(1.)*.02/(dot(p,p)*14.+.04)*(.5+hit(t,4.)); }
+vec3 look1(vec2 p,float t){ Hit h=castWall(p,t); float a=t*1.31; vec3 l1=vec3(.8*cos(a),.45*sin(a),.46), l2=vec3(-.8*cos(a),-.45*sin(a),.46); float k=floor(t/BEAT); vec3 c1=mix(vec3(1.,.06,.42),vec3(1.,.42,.03),mod(k,2.)), c2=mix(vec3(.02,.55,1.),vec3(.25,.10,1.),mod(k,2.)); return lightWall(h,t,l1,c1*1.05,l2,c2*1.15,vec3(.012,.01,.03),.55*hit(t,4.),vec3(1.,.9,.8),1.); }
+vec3 look2(vec2 p,float t){ vec3 c=vec3(0.); float haze=.35+.9*fbm(p*3.+vec2(t*.4,-t*.15)); for(int s=0;s<3;s++){ vec2 o=s==0?vec2(-.74,-.56):s==1?vec2(.74,-.56):vec2(0.,.60); float dir=s==0?.86:s==1?2.28:-1.5708; float open=.17+.11*sin(t*1.309+float(s)*2.); vec2 q=p-o; float r=length(q), a=atan(q.y,q.x)-dir-.34*sin(t*.873+float(s)*1.7); for(int i=0;i<7;i++){ float j=float(i)-3., d=sin(a-j*open)*r; if(cos(a-j*open)<0.) continue; float on=.45+.9*step(.45,h1(j+float(s)*9.+floor(t/BEAT)))*hit(t,2.); vec3 h=s==2?vec3(.25,1.,.45):s==0?vec3(1.,.10,.45):vec3(.12,.50,1.); c+=h*on*(.0000075/(d*d+.0000045)+.0035/(abs(d)+.012)*haze)*exp(-r*.35); } c+=vec3(1.)*.0016/(r*r+.0016); } return c; }
+vec3 look3(vec2 p,float t,float px){ float k=floor(t/BEAT); vec2 ctr=.30*vec2(sin(t*1.047),sin(t*1.571)*.6); vec2 q=p-ctr; float r=length(q), R=.40+.03*hit(t,5.); vec2 u=p; float sh=1.; if(r<R){ float z=sqrt(R*R-r*r); u=ctr+q*(asin(r/R)/(r/R+1e-4))*.72; sh=.35+.65*pow(sat(dot(vec3(q,z)/R,normalize(vec3(-.45,.6,.75)))),.8); u+=vec2(t*.12,0.); } else sh=.35+.65*ss(R,R+.22,length(p-ctr-vec2(.05,-.07))); u=rot(.785)*u; vec2 g=u*7.; vec2 w=vec2(7.*1.42*px*(r<R?min(1.3/sqrt(max(1.-r*r/(R*R),.02)),5.):1.)); vec2 tri=abs(fract(g*.5)-.5)*2.-.5; vec2 e=clamp(tri/w,-.5,.5); float chk=.5+2.*e.x*e.y; vec3 a=vec3(.95), b=mix(vec3(.9,.01,.12),vec3(.015,.08,.95),mod(floor(k*.5),2.))*.75; return mix(b,a,chk)*sh*mix(1.,.25,ss(px*2.,0.,abs(r-R))); }
+vec3 look4(vec2 p,float t){ vec2 q=p*1.7; float s=t*.55; vec2 a=vec2(fbm(q+s*.6),fbm(q+vec2(5.2,1.3)-s*.5)); vec2 b=vec2(fbm(q+3.4*a+vec2(1.7,9.2)+s*.35),fbm(q+3.4*a+vec2(8.3,2.8)-s*.3)); float f=fbm(q+3.2*b); vec3 c=mix(vec3(.02,.05,.55),vec3(1.,.03,.35),ss(.25,.62,b.x)); c=mix(c,vec3(1.,.55,.02),ss(.45,.75,a.y)*.9); c=mix(c,vec3(.0,.95,.85),ss(.52,.72,b.y)*.8); float line=.5+.5*sin(f*46.-t*2.); c*=.35+1.5*f*f+.5*pow(line,6.); return c*(.85+.4*hit(t,3.)); }
+vec3 look5(vec2 p,float t){
+  vec3 c=vec3(.006,.006,.03)+look0(p,t)*.10*ss(4.8,1.,t);
+  for(int i=0;i<8;i++){
+    float k=float(i), T=t-k*BEAT; if(T<0.||T>3.4) continue; bool grand=k<1.||k>5.;
+    vec2 o=k<1.?vec2(0.,.06):k>6.?vec2(.30,.12):k>5.?vec2(-.30,.10):vec2((h1(k+1.)-.5)*1.0,.02+.26*h1(k+5.)); float size=grand?.62:.40, open=1.-exp(-T*2.3), fade=exp(-T*.85)*ss(3.4,2.4,T)*(grand?1.25:1.);
+    vec3 h=i==0||i==6?vec3(1.,.55,.10):i==1||i==5?vec3(1.,.08,.42):i==2||i==7?vec3(.08,.55,1.):i==3?vec3(.55,.14,1.):vec3(.05,1.,.55), h2=i==0||i==6?vec3(1.,.22,.04):i==2||i==7?vec3(.45,.12,1.):vec3(1.,.55,.12); vec2 q=p-o+vec2(0.,.075*T*T); float r=length(q), a=atan(q.y,q.x)/6.2832+.5;
+    if(r<size*1.3*open+.03) for(int j=0;j<6;j++){
+      float m=float(j), n=15.+m*7., id=floor(a*n), z=hc(vec2(id,m+k*9.)); float ca=(id+.5+(z-.5)*.5)/n, da=(a-ca)*6.2832*r;
+      float R=size*(.22+.155*m)*(.88+.24*hc(vec2(id+3.,m+k*5.)))*open, tail=.02+.30*size*exp(-T*1.7)*(.3+.16*m);
+      float x=R-r, g=x>0.?exp(-x/tail):exp(-x*x*60000.); float w=.0016+.0012*exp(-T*3.);
+      float tw=.55+.45*sin(T*19.+z*40.)*ss(.8,1.8,T); c+=mix(mix(h,h2,m/5.),vec3(1.,.88,.66),exp(-T*4.)*.6)*g*(w*w*1.5/(da*da+w*w)+.10*w/(abs(da)+w*2.))*fade*tw*2.6;
+      c+=mix(h,vec3(1.),.45)*.000022/(da*da+x*x+.000016)*fade*tw;
+    }
+    c+=mix(h,vec3(1.),.15)*(.75*exp(-T*7.)*exp(-dot(p-o,p-o)*16.)+.07*exp(-T*2.)*exp(-dot(p-o,p-o)*3.));
+  }
+  for(int i=0;i<3;i++){ float k=float(i)+1.; vec2 q=p*(9.+5.*k)+vec2(sin(t+k)*.3,t*(1.2+.4*k)), g=floor(q), f=fract(q)-.5-.6*(vec2(hc(g),hc(g+7.))-.5); c+=vec3(1.,.70,.28)*.0016/(dot(f,f)+.0010)*step(.55,hc(g+3.))*pow(.5+.5*sin(t*9.+hc(g)*40.),4.)*ss(.6,2.6,t)*.55; }
+  return c;
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,28.8), b=t/BAR, s=t-floor(b*.5)*2.*BAR, px=fwidth(p.y); int n=int(b*.5); vec3 c;
+  p*=1.-.022*hit(t,6.);
+  if(n==0) c=look0(p,t); else if(n==1) c=look1(p,t); else if(n==2) c=look2(p,t); else if(n==3) c=look3(p,t,px); else if(n==4) c=look4(p,t); else c=look5(p,s);
+  c+=vec3(1.,.95,.9)*(n==0?1.8:.30)*exp(-s*(n==0?6.:9.));
+  return film(c*1.25)*melt(uv,.055);
+}`);
+
+/* Act 8. Every piece flies home, and it was only ever a wall. */
+act('showhome', 'Only a Wall', 6, SHOW_LIB + SHOW_SHARDS + `
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); float t=mod(u_time,14.4), b=t/BAR, N=6.5; vec3 c=vec3(0.); float lamp=1.-ss(2.6,4.6,b), last=1.-ss(5.35,5.62,b);
+  vec2 o=mix(vec2(-.02,.10),vec2(0.,.02),ss(2.6,5.,b))+vec2(.10*sin(t*.5),.05*sin(t*.8))*(1.-ss(4.4,5.3,b)); vec2 q=p*N, base=floor(q); float best=-9.; vec3 face=vec3(0.); float cover=0.;
+  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
+    vec2 g=base+vec2(x,y), s=seed(g); float k=hc(g+5.3), T=max(0.,1.9-t*1.05+length(s/N)*.7+k*.35); T=T*T*.55; float sc=1./(1.+1.7*T);
+    vec2 d=q-(s+vec2((k-.5)*.6,.5)*min(T,1.)); d=rot((k-.5)*4.*T)*d; float tip=cos(T*(1.5+k)); d.x/=max(abs(tip),.12); d/=sc; if(dot(d,d)>1.9) continue;
+    vec3 v=shardAt(s+d); if(v.y!=g.x||v.z!=g.y||sc<=best) continue; best=sc; vec2 w=(s+d)/N; float heal=1.-ss(1.,2.1,b), line=ss(.05,.0,v.x)*heal;
+    float e=.0035, a=plaster(w), ax=plaster(w+vec2(e,0)), ay=plaster(w+vec2(0,e));
+    vec3 n=normalize(vec3((a-ax)/e*.010,(a-ay)/e*.010,1.)), l=vec3(o,mix(.10,.75,lamp))-vec3(w,0.); float d2=dot(l,l);
+    vec3 wall=mix(vec3(1.,.66,.36),vec3(1.,.90,.76),lamp)*mix(.024*last,.62,lamp)*max(dot(n,l)/sqrt(d2),0.)/(.05+d2)*mix(1.,.62,lamp);
+    face=wall*mix(1.,abs(tip)*.8+.2,sat(T))+vec3(1.,.70,.35)*line*1.8; cover=ss(1.6,.8,T);
+  }
+  c=mix(vec3(1.,.55,.20)*(1.1*exp(-t*1.3)*exp(-dot(p,p)*4.)+.8*ss(1.3,2.2,t)*(1.-ss(2.6,4.,t))),face,cover); float d=length(p-o), orb=ss(3.,4.4,b)*last; float wink=exp(-abs(b-5.42)*30.);
+  c+=vec3(1.,.68,.38)*(orb+wink*1.5)*(.00016/(d*d+.00006)+.0035/(d+.03));
+  c+=vec3(1.,.92,.8)*1.5*exp(-t*6.);
+  return film(c*1.2)*melt(uv,.13);
+}`);
+
+/* The running order. Acts 1 and 2 are one design, so the light walks straight from one into the other. */
+const SHOW = [
+  { key: 'showwall', name: 'First light', bars: 8, from: 0, fade: 0 },
+  { key: 'showwall', name: 'The wall moves', bars: 12, from: 8, fade: 0 },
+  { key: 'showbreak', name: 'The wall breaks', bars: 8, from: 0, fade: 0.15 },
+  { key: 'showhall', name: 'The room behind', bars: 10, from: 0, fade: 0 },
+  { key: 'showflood', name: 'The flood', bars: 10, from: 0, fade: 0 },
+  { key: 'showsky', name: 'The galaxy', bars: 10, from: 0, fade: 2.4 },
+  { key: 'showpower', name: 'Full power', bars: 12, from: 0, fade: 0 },
+  { key: 'showhome', name: 'Only a wall', bars: 6, from: 0, fade: 0 }
+];
+{ let b = 0; for (const a of SHOW) { a.at = b * 2.4; a.len = a.bars * 2.4; b += a.bars; } SHOW.total = b * 2.4; }
+
 /* ============================ 5. PROJECT, UNDO, SCENES ============================ */
 const STORE_KEY = 'um361x_studio_state_v3', STORE_V2 = 'um361x_studio_state_v2';
 const MAX_MASK_PTS = 32;
@@ -1081,7 +1406,7 @@ function loadDoc() {
 }
 let doc = loadDoc();
 /* Things that must never enter undo or a saved project. */
-const live = { blackout: false, laser: false, laserPos: null, pattern: false, fade: null };
+const live = { blackout: false, laser: false, laserPos: null, pattern: false, fade: null, show: null };
 const ui = { sel: [], pins: new Set(), grid: true, snap: true, loupe: true, tab: 'design', cat: 'all', keepColors: false };
 
 /* Video and design time are positions on the shared clock, so both windows show the same moment. */
@@ -1093,6 +1418,19 @@ function videoPos(v, t) {
   if (!(len > 0.05)) return v.in;
   if (v.paused) return clamp(v.p, v.in, end);
   return v.in + mod(v.p + (t - v.t) * v.rate - v.in, len);
+}
+
+/* The white wall show, worked out from the clock alone, so both windows play it in step without messages.
+   show: { start, paused, at, loop, on }. on is the surface it plays on, or null for the whole picture. */
+const showTime = (h, t) => { const T = h.paused ? h.at : t - h.start; return h.loop ? mod(T, SHOW.total) : T; };
+const showAct = T => { let i = SHOW.length - 1; while (i > 0 && T < SHOW[i].at) i--; return i; };
+function showPicture(pic, t) {
+  const h = pic.show, T = showTime(h, t), masks = pic.layers.filter(l => l.type === 'mask' && l.visible);
+  if (T < 0 || T >= SHOW.total) return { black: true, layers: [], fade: null };
+  const i = showAct(T), a = SHOW[i], on = h.on || {};
+  const layer = (b, id) => ({ id, type: 'quad', visible: true, solo: false, points: on.points || rect(0, 0, 1, 1), warp: on.warp || 'quad', mesh: on.mesh || null, source: 'shader', preset: b.key, glsl: null, color: '#ffffff', color2: '#ffb066', color3: '#4cc3ff', speed: 1, scale: 1, opacity: 1, react: 0, clock: { t, p: T - b.at + b.from * 2.4 }, cal: on.cal || { black: 0, gamma: 1, bright: 1 } });
+  const fading = i > 0 && a.fade > 0 && T - a.at < a.fade;
+  return { black: false, layers: [layer(a, 'show'), ...masks], fade: fading ? { id: 'show' + i, start: t - (T - a.at), dur: a.fade, from: { black: false, layers: [layer(SHOW[i - 1], 'show'), ...masks] } } : null };
 }
 
 /* ============================ 6. WEBGL2 RENDERER (same code in both windows) ============================ */
@@ -1402,7 +1740,7 @@ class Renderer {
     if (!gl || this.lost) return;
     if (s.blackout) { this.begin(null); return; }
     if (s.pattern) { this.begin(null); this.dot({ x: 0, y: 0 }, 1); return; }
-    this.compose(s, t, null);
+    this.compose(s.show ? showPicture(s, t) : s, t, null);
     if (s.laser) this.dot(s.laser, 0);
     this.sweep();
   }
@@ -1660,6 +1998,149 @@ const audio = {
   }
 };
 
+/* ============================ 8b. THE WHITE WALL SHOW: MUSIC ============================
+   The whole soundtrack is played by this one function, so there is no sound file to load or lose.
+   It uses nothing from outside itself, because it runs in a worker. Bars and beats match the acts. */
+function* renderScore(sr) {
+  const BEAT = 0.6, BAR = 2.4, LEN = Math.ceil(sr * (76 * BAR + 3)), TAU = Math.PI * 2;
+  const L = new Float32Array(LEN), R = new Float32Array(LEN), S = new Float32Array(LEN);   // left, right, and what goes to the room
+  let seed = 7; const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12), bar = b => b * BAR;
+  const table = amps => { const n = 2048, t = new Float32Array(n + 1); let top = 0; for (let i = 0; i <= n; i++) { let v = 0; amps.forEach((a, k) => { v += a * Math.sin((TAU * (k + 1) * i) / n); }); t[i] = v; top = Math.max(top, Math.abs(v)); } return t.map(v => v / top); };
+  const SINE = table([1]), WARM = table([1, .5, .28, .16, .09, .05]), SAW = table(Array.from({ length: 22 }, (_, k) => 1 / (k + 1))), REED = table([1, .05, .45, .04, .22, .03, .1]);
+  /* One note. env: attack, release. bend: end pitch ratio. cut: low-pass from..to in Hz. duck: pump against the kick. */
+  function note(t, dur, f, wave, g, o = {}) {
+    const { pan = 0, send = .25, a = .01, r = .2, bend = 1, cut = 0, cut2 = cut, voices = 1, spread = .006, vib = 0, vibHz = 5, decay = 0, duck = 0 } = o;
+    const i0 = Math.max(0, Math.floor(t * sr)), n = Math.min(LEN - i0, Math.floor((dur + r) * sr)), gl = Math.cos((pan + 1) * Math.PI / 4), gr = Math.sin((pan + 1) * Math.PI / 4);
+    for (let v = 0; v < voices; v++) {
+      const off = voices > 1 ? (v / (voices - 1) - .5) * 2 : 0, side = off * .7, vl = voices > 1 ? Math.max(0, gl * (1 - side * .5)) : gl, vr = voices > 1 ? Math.max(0, gr * (1 + side * .5)) : gr;
+      let ph = rnd() * (voices > 1 ? 1 : 0), lp = 0; const base = (f * (1 + off * spread)) / sr, vg = g / Math.sqrt(voices);
+      /* Slow things (loudness, pitch, tone) move every 32 samples; only the wave itself runs at full rate. */
+      let e0 = 0;
+      for (let i = 0; i < n; i += 32) {
+        const s = (i + 32) / sr, u = Math.min(1, s / dur); let e = s < a ? s / a : 1;
+        if (s > dur) e *= Math.max(0, 1 - (s - dur) / r); if (decay) e *= Math.exp(-s * decay); if (duck) e *= 1 - duck * Math.exp(-(((t + s) % BEAT) / BEAT) * 5);
+        const inc = base * (bend === 1 ? 1 : Math.pow(bend, u)) * (vib ? 1 + vib * Math.sin(TAU * vibHz * s) : 1), c = cut ? 1 - Math.exp((-TAU * (cut + (cut2 - cut) * u)) / sr) : 1, de = (e - e0) / 32, m = Math.min(n, i + 32);
+        for (let q = i0 + i, z = i0 + m; q < z; q++) { ph += inc; if (ph >= 1) ph -= 1; const x = ph * 2048, k = x | 0; lp += (wave[k] + (wave[k + 1] - wave[k]) * (x - k) - lp) * c; e0 += de; const y = lp * e0 * vg; L[q] += y * vl; R[q] += y * vr; S[q] += y * send; }
+      }
+    }
+  }
+  /* A bell or a plucked string: one sine bending another. */
+  function bell(t, m, g, o = {}) {
+    const { pan = 0, send = .5, ratio = 3.5, bright = 1.6, decay = 2.6 } = o, f = hz(m), i0 = Math.floor(t * sr), n = Math.min(LEN - i0, Math.floor((5 / decay) * sr)), gl = Math.cos((pan + 1) * Math.PI / 4), gr = Math.sin((pan + 1) * Math.PI / 4);
+    const d1 = Math.exp(-decay / sr), d2 = Math.exp((-decay * 1.8) / sr), w1 = f / sr * 2048, w2 = f * ratio / sr * 2048, k2 = 2048 / TAU; let e = g, b = bright * k2, p1 = 0, p2 = 0;
+    for (let q = i0, z = i0 + n, up = 0; q < z; q++) { e *= d1; b *= d2; if (up < 1) up += 400 / sr; p1 += w1; if (p1 >= 2048) p1 -= 2048; p2 += w2; if (p2 >= 2048) p2 %= 2048; const y = SINE[(p1 + b * SINE[p2 | 0]) & 2047] * e * (up < 1 ? up : 1); L[q] += y * gl; R[q] += y * gr; S[q] += y * send; }
+  }
+  /* Filtered noise: hats, wind, risers, splashes. lo..hi is the band at the start, lo2..hi2 at the end. */
+  function air(t, dur, g, lo, hi, o = {}) {
+    const { lo2 = lo, hi2 = hi, a = .002, decay = 0, pan = 0, send = .2, rise = 0, r = .02 } = o, i0 = Math.max(0, Math.floor(t * sr)), n = Math.min(LEN - i0, Math.floor((dur + r) * sr)), gl = Math.cos((pan + 1) * Math.PI / 4), gr = Math.sin((pan + 1) * Math.PI / 4);
+    let p = 0, w = 0, e0 = 0;
+    for (let i = 0; i < n; i += 32) {
+      const s = (i + 16) / sr, u = Math.min(1, s / dur), c1 = 1 - Math.exp((-TAU * (hi + (hi2 - hi) * u)) / sr), c2 = 1 - Math.exp((-TAU * (lo + (lo2 - lo) * u)) / sr);
+      let e = Math.min(1, s / a); if (decay) e *= Math.exp(-s * decay); if (rise) e *= Math.pow(u, rise); if (s > dur) e *= Math.max(0, 1 - (s - dur) / r);
+      const de = (e - e0) / 32, m = Math.min(n, i + 32);
+      for (let q = i0 + i, z = i0 + m; q < z; q++) { seed = (seed * 48271) % 2147483647; p += (seed / 1073741823.5 - 1 - p) * c1; w += (p - w) * c2; e0 += de; const y = (p - w) * e0 * g; L[q] += y * gl; R[q] += y * gr; S[q] += y * send; }
+    }
+  }
+  function thump(t, g, f0 = 130, f1 = 44, decay = 7, send = .05) { const i0 = Math.floor(t * sr), n = Math.min(LEN - i0, Math.floor((6 / decay) * sr)); let ph = 0; for (let i = 0; i < n; i++) { const s = i / sr; ph += (f1 + (f0 - f1) * Math.exp(-s * 28)) / sr; const y = Math.tanh(Math.sin(TAU * ph) * 1.6) * Math.exp(-s * decay) * Math.min(1, s * 900) * g; L[i0 + i] += y * .7; R[i0 + i] += y * .7; S[i0 + i] += y * send; } }
+  const boom = (t, g) => { thump(t, g, 95, 29, 1.5, .35); air(t, 1.6, g * .55, 40, 900, { hi2: 120, decay: 2.6, send: .7 }); };
+  const glass = (t, g, n = 34, span = 1.8) => { air(t, .5, g * .8, 2500, 12000, { decay: 9, send: .6 }); for (let i = 0; i < n; i++) { const s = Math.pow(rnd(), 1.8) * span; bell(t + s, 88 + rnd() * 30, g * .16 * (1 - s / span * .6), { pan: rnd() * 1.8 - .9, ratio: 2.76 + rnd(), bright: 2, decay: 12 + rnd() * 14, send: .5 }); } };
+  const pad = (b, bars, notes, g, o = {}) => notes.forEach((m, i) => note(bar(b), bars * BAR, hz(m), o.wave || SAW, g, { voices: 3, spread: .0045, a: o.a || 1.1, r: 1.6, cut: o.cut || 500, cut2: o.cut2 || o.cut || 900, pan: (i / Math.max(1, notes.length - 1) - .5) * .9, send: .55, duck: o.duck || 0 }));
+  const DM = [50, 57, 60, 64, 65], BB = [46, 53, 57, 62, 65], F = [41, 53, 57, 60, 67], C = [48, 55, 60, 62, 64], GM = [43, 55, 58, 62, 65], A = [45, 52, 57, 61, 64];
+
+  /* 1. First light: a held breath, and single notes as the light looks around. */
+  note(0, bar(8), hz(26), SINE, .20, { a: 5, r: 2, send: .1 }); note(0, bar(8), hz(38), WARM, .10, { a: 6, r: 2, voices: 3, cut: 180, cut2: 420, send: .5 });
+  bell(.5 * BAR, 86, .20, { decay: 1.2, send: .9 }); bell(.5 * BAR + .08, 93, .08, { decay: 1.1, send: .9 });
+  [[1, 74], [1.75, 69], [2.5, 77], [3, 76], [3.75, 69], [4.25, 72], [5, 81], [5.5, 79], [6, 77], [6.5, 74], [7, 76], [7.5, 81], [7.75, 84]].forEach(([b, m], i) => { bell(bar(b), m, .15, { pan: Math.sin(i * 2.1) * .6, decay: 1.6, send: .8, ratio: 2 }); bell(bar(b) + BEAT * .75, m, .05, { pan: -Math.sin(i * 2.1) * .7, decay: 1.8, send: .9, ratio: 2 }); });
+  pad(4, 4, [50, 57, 64], .045, { cut: 200, cut2: 900, a: 4 }); air(bar(6), bar(2), .10, 300, 1200, { lo2: 1500, hi2: 8000, rise: 2.2, send: .5 });
+  yield .1;
+
+  /* 2. The wall moves: stone on stone, then a pulse under it. */
+  [[8, DM], [10, BB], [12, F], [14, C], [16, GM], [18, A]].forEach(([b, c], i) => { pad(b, 2, c, .034 + i * .004, { cut: 500 + i * 160, cut2: 800 + i * 260, a: .5 }); note(bar(b), bar(2) - .1, hz(c[0] - 12), WARM, .17, { a: .03, r: .2, cut: 260, send: .08 }); });
+  for (let k = 0; k < 48; k++) {
+    const t = bar(8) + k * BEAT, loud = Math.min(1, .5 + k / 40);
+    thump(t, .30 * loud, 170, 58, 11, .3); air(t, .12, .30 * loud, 180, 1400, { decay: 26, send: .5, pan: rnd() - .5 });         // a block lands
+    for (let j = 1; j < 4; j++) if (rnd() < .35 + k * .012) { const p = rnd() * 1.6 - .8; bell(t + j * BEAT / 4, 60 + Math.floor(rnd() * 5) * 3, .09, { pan: p, ratio: 1.41, bright: 3, decay: 24, send: .35 }); }
+    if (k >= 13) for (let j = 0; j < 2; j++) { const c = [DM, BB, F, C, GM, A][Math.floor(k / 8)]; note(t + j * BEAT / 2, .2, hz(c[0]), SAW, .085 * loud, { a: .004, r: .06, cut: 300 + k * 22, cut2: 200, send: .06 }); }
+    if (k >= 26) { const c = [DM, BB, F, C, GM, A][Math.floor(k / 8)]; for (let j = 0; j < 4; j++) bell(t + j * BEAT / 4, c[[1, 3, 2, 4][j]] + 12, .055, { pan: j % 2 ? .5 : -.5, ratio: 1, bright: 1.4, decay: 7, send: .4 }); }
+  }
+  for (const b of [16.4, 17.4, 18.4]) boom(bar(b), .30);
+  air(bar(17), bar(3), .24, 200, 900, { lo2: 1800, hi2: 9000, rise: 2.6, send: .4 }); note(bar(18), bar(2) - .02, hz(38), SAW, .07, { voices: 3, spread: .012, bend: 2, a: 2, r: .02, cut: 300, cut2: 3800, send: .4 });
+  for (let k = 0; k < 28; k++) air(bar(19) + Math.pow(k / 28, .8) * BAR, .05, .05 + k * .004, 900, 5000, { decay: 40, pan: rnd() - .5, send: .4 });
+  yield .35;
+
+  /* 3. The wall breaks: two cracks, a breath, and it goes. */
+  boom(bar(20), .75); glass(bar(20), .35, 14, .7); boom(bar(21), .75); glass(bar(21), .5, 20, .9);
+  for (let k = 0; k < 40; k++) air(bar(20) + rnd() * bar(2), .03, .05 + rnd() * .10, 700, 6000, { decay: 70, pan: rnd() * 1.6 - .8, send: .3 });
+  note(bar(20), bar(2) - .15, hz(33), SAW, .08, { voices: 3, a: .8, r: .05, cut: 120, cut2: 900, send: .3 }); air(bar(21), BAR - .1, .30, 300, 1500, { lo2: 2500, hi2: 11000, rise: 3, send: .3 });
+  boom(bar(22), 1.05); thump(bar(22), .8, 220, 36, 3, .4); glass(bar(22), .95, 90, 3.4);
+  pad(22, 2, [50, 57, 62, 66, 69, 74], .052, { cut: 3200, cut2: 900, a: .02 }); pad(24, 2, [46, 53, 58, 62, 65, 74], .045, { cut: 900, cut2: 1200 }); pad(26, 2, [48, 55, 60, 64, 67, 72], .045, { cut: 1000, cut2: 1500 });
+  [[22, 38], [24, 34], [26, 36]].forEach(([b, m]) => note(bar(b), bar(2), hz(m), WARM, .17, { a: .1, r: .5, cut: 240, send: .1 }));
+  yield .5;
+
+  /* 4. The room behind: harp in a stone hall. */
+  const harp = (b, bars, chords, g, up = 12, step = .5) => { for (let k = 0; k < (bars * 4) / step; k++) { const c = chords[Math.floor((k * step) / 8) % chords.length], shape = [0, 2, 3, 4, 3, 2, 4, 1]; bell(bar(b) + k * step * BEAT, c[shape[k % 8]] + up, g * (k % 4 ? .75 : 1), { pan: Math.sin(k * .8) * .55, ratio: 1, bright: .9, decay: 2.6, send: .65 }); } };
+  harp(28, 10, [DM, BB, F, C, DM], .105);
+  [[28, DM], [30, BB], [32, F], [34, C], [36, DM]].forEach(([b, c]) => { pad(b, 2, c, .034, { cut: 700, cut2: 1100 }); c.slice(2).forEach((m, i) => note(bar(b), bar(2), hz(m + 12), REED, .018, { voices: 3, spread: .005, a: 1.2, r: 1.4, vib: .003, cut: 1600, pan: i * .5 - .5, send: .8 })); note(bar(b), bar(2), hz(c[0] - 12), SINE, .20, { a: .2, r: .6, send: .1 }); });
+  [[28, 81], [29.5, 79], [30, 77], [31.5, 76], [32, 77], [33, 72], [34, 74], [35.5, 76], [36, 81]].forEach(([b, m]) => note(bar(b), 2.0, hz(m), SINE, .085, { a: .25, r: 1.2, vib: .004, send: .8 }));
+  for (let k = 0; k < 20; k++) thump(bar(28) + k * 2 * BEAT, .22, 90, 45, 6, .4);
+  yield .62;
+
+  /* 5. The flood: the same chords heard through water, and something singing far off. */
+  air(bar(38), bar(4), .16, 150, 700, { lo2: 300, hi2: 2200, a: 3, r: 2, send: .6 }); air(bar(41.4), 1.4, .30, 150, 3000, { hi2: 300, decay: 2.2, a: .15, send: .8 });
+  [[38, DM], [40, BB], [42, GM], [44, F], [46, C]].forEach(([b, c], i) => { pad(b, 2, c, .050, { cut: i < 2 ? 800 : 380, cut2: i < 2 ? 500 : 620, wave: WARM, a: 1.6 }); note(bar(b), bar(2), hz(c[0] - 12), SINE, .23, { a: .4, r: .8, send: .15 }); });
+  harp(38, 4, [DM, BB], .08); harp(42, 6, [GM, F, C], .075, 24, 1);
+  for (let k = 0; k < 90; k++) { const t = bar(38.4) + rnd() * bar(9.2), f = 300 + rnd() * 900; note(t, .05 + rnd() * .07, f, SINE, .035 + rnd() * .03, { a: .008, r: .03, bend: 1.8, pan: rnd() * 1.6 - .8, send: .6 }); }
+  [[42.2, 57, 1.5, 3.4], [44, 65, .75, 3], [45.6, 53, 1.68, 3.6]].forEach(([b, m, bend, d], i) => { note(bar(b), d, hz(m), REED, .055, { a: .8, r: 1.6, bend, vib: .012, vibHz: 3.4, cut: 1300, pan: i - 1, send: 1 }); note(bar(b), d, hz(m - 12), SINE, .07, { a: .8, r: 1.6, bend, pan: 1 - i, send: 1 }); });
+  yield .74;
+
+  /* 6. The galaxy: it opens out, then something takes hold of it. */
+  [[48, BB], [50, C], [52, DM], [54, F], [56, GM]].forEach(([b, c], i) => { pad(b, i === 4 ? 1.6 : 2, c.concat(c[2] + 12), .032 + i * .006, { cut: 700 + i * 500, cut2: 1100 + i * 700, a: .9 }); note(bar(b), bar(2) - .5, hz(c[0] - 12), WARM, .16, { a: .1, r: .4, cut: 280, send: .1 }); });
+  for (let k = 0; k < 152; k++) { const c = [BB, C, DM, F, GM][Math.floor(k / 32)], m = c[[0, 2, 4, 3, 1, 3, 4, 2][k % 8]] + 24 + (k % 16 > 7 ? 12 : 0); bell(bar(48) + k * BEAT / 4, m, .030 + k * .00022, { pan: Math.sin(k * .37) * .8, ratio: 2, bright: .7, decay: 5, send: .7 }); }
+  for (let k = 0; k < 28; k++) if (k > 7) thump(bar(50.0) + k * BEAT, .22 + k * .008, 120, 42, 7, .2);
+  note(bar(54.4), bar(3.3), hz(26), SAW, .11, { voices: 3, spread: .02, a: 3, r: .05, bend: .5, cut: 160, cut2: 900, send: .4 });
+  air(bar(55), bar(2.7), .34, 200, 1200, { lo2: 3000, hi2: 13000, rise: 2.8, send: .35 });
+  for (let k = 0; k < 46; k++) { const u = k / 46; air(bar(56) + (1 - Math.pow(1 - u, 1.35)) * bar(1.7), .09, .05 + .20 * u, 500, 7000, { decay: 24, send: .2 }); }
+  bell(bar(57.72), 98, .16, { decay: 3, send: 1 });
+  yield .85;
+
+  /* 7. Full power. */
+  const drop = [DM, DM, BB, BB, F, F, C, C, BB, BB, C, C];
+  boom(bar(58), .9);
+  for (let k = 0; k < 48; k++) {
+    const t = bar(58) + k * BEAT, c = drop[Math.floor(k / 4)], root = c[0] - 12;
+    thump(t, .92, 165, 47, 8, .03);
+    if (k % 2) { air(t, .16, .55, 900, 8000, { decay: 17, send: .35 }); air(t + .012, .10, .25, 1400, 9000, { decay: 26, pan: .3, send: .3 }); }
+    for (let j = 0; j < 4; j++) { air(t + j * BEAT / 4, .05, j === 2 ? .20 : .085, 6500, 14000, { decay: j === 2 ? 22 : 60, pan: j % 2 ? .35 : -.25, send: .08 }); if (j) note(t + j * BEAT / 4, .11, hz(root + (j === 3 && k % 4 === 3 ? 12 : 0)), SAW, .20, { voices: 2, a: .004, r: .03, cut: 900, cut2: 260, send: .03 }); }
+    const lead = [[0, 4], [.75, 3], [1.5, 2], [2.25, 3], [3, 4], [3.5, 1]]; if (k % 4 === 0) lead.forEach(([b, i], n) => { const m = c[i] + 12; note(t + b * BEAT, .24, hz(m), SAW, .080, { voices: 3, spread: .008, a: .004, r: .12, cut: 5200, cut2: 1600, pan: n % 2 ? .25 : -.25, send: .4 }); note(t + b * BEAT + BEAT * .75, .2, hz(m), SAW, .024, { voices: 2, a: .004, r: .12, cut: 3000, cut2: 900, pan: n % 2 ? -.7 : .7, send: .5 }); });
+    if (k >= 24) for (let j = 0; j < 4; j++) bell(t + j * BEAT / 4, c[[4, 2, 3, 1][j]] + 24, .055, { pan: j % 2 ? .6 : -.6, ratio: 1, bright: 1.2, decay: 9, send: .35 });
+  }
+  for (let b = 0; b < 12; b++) pad(58 + b, 1, drop[b].slice(1), .052, { cut: 1500 + b * 180, cut2: 2600 + b * 180, a: .02, duck: .85 });
+  for (const b of [60, 62, 64, 66, 68]) { air(bar(b), 1.8, .34, 3000, 13000, { decay: 2.4, send: .5 }); air(bar(b) - BEAT * 2, BEAT * 2, .16, 700, 2000, { lo2: 3000, hi2: 12000, rise: 2.4 }); }
+  for (let k = 0; k < 8; k++) { boom(bar(68) + k * BEAT, k % 6 ? .20 : .38); for (let j = 0; j < 10; j++) air(bar(68) + k * BEAT + .15 + rnd() * .5, .02, .07, 2500, 12000, { decay: 90, pan: rnd() * 1.6 - .8, send: .4 }); }
+  yield .93;
+
+  /* 8. Only a wall: home. */
+  boom(bar(70), .55); air(bar(70), 1.6, .16, 4000, 13000, { hi2: 3000, decay: 1.2, send: .7 });
+  for (let k = 0; k < 26; k++) bell(bar(70) + .1 + (1 - Math.pow(1 - k / 26, 2)) * 2.1, 84 + rnd() * 24, .05, { pan: rnd() * 1.6 - .8, ratio: 2.76, decay: 16, send: .5 });
+  thump(bar(71), .35, 140, 50, 8, .5);
+  pad(70, 2, [46, 53, 58, 62, 65], .040, { cut: 1500, cut2: 700, a: .1 }); pad(72, 2, [48, 55, 60, 64], .032, { cut: 700, cut2: 500 }); pad(74, 1.5, [41, 53, 57, 60, 67], .034, { cut: 600, cut2: 300 });
+  [[70, 34], [72, 36], [74, 29]].forEach(([b, m]) => note(bar(b), bar(b === 74 ? 1.5 : 2), hz(m), SINE, .18, { a: .2, r: 1.2, send: .1 }));
+  [[71, 77], [71.5, 74], [72, 76], [72.5, 72], [73, 74], [73.5, 67], [74, 69], [74.5, 72], [75, 77]].forEach(([b, m], i) => bell(bar(b), m, .15, { ratio: 2, decay: 1.5, send: .85, pan: Math.sin(i * 1.7) * .4 }));
+  bell(bar(75.42), 86, .16, { decay: 1.3, send: 1 }); bell(bar(75.42) + .06, 93, .07, { decay: 1.2, send: 1 });
+  yield .95;
+
+  /* The room it all happens in, then an even finish. */
+  const wet = (out, tunes, passes) => {
+    const lines = tunes.map(d => ({ b: new Float32Array(Math.round((d * sr) / 44100)), i: 0, f: 0 })), ap = passes.map(d => ({ b: new Float32Array(Math.round((d * sr) / 44100)), i: 0 }));
+    for (let n = 0; n < LEN; n++) { let y = 0; const x = S[n] * .055; for (const c of lines) { const v = c.b[c.i]; c.f = v * .72 + c.f * .28; c.b[c.i] = x + c.f * .885; if (++c.i >= c.b.length) c.i = 0; y += v; } for (const p of ap) { const v = p.b[p.i], z = v - y * .5; p.b[p.i] = y + v * .5; if (++p.i >= p.b.length) p.i = 0; y = z; } out[n] += y * 1.6; }
+  };
+  wet(L, [1557, 1617, 1491, 1422, 1277], [225, 556]); yield .97; wet(R, [1580, 1640, 1514, 1445, 1300], [248, 579]); yield .98;
+  let dl = 0, dr = 0, xl = 0, xr = 0;
+  for (let i = 0; i < LEN; i++) { const a = L[i], b = R[i]; dl = a - xl + .9985 * dl; dr = b - xr + .9985 * dr; xl = a; xr = b; const end = Math.min(1, (LEN - i) / (sr * 2)); L[i] = Math.tanh(dl * 1.15) * .92 * end; R[i] = Math.tanh(dr * 1.15) * .92 * end; }
+  return { L, R, sr };
+}
+
 /* ============================ 9. LINK BETWEEN THE TWO WINDOWS ============================ */
 const CHANNEL = 'um361x_live_sync_v3';
 let channel = null;
@@ -1668,8 +2149,10 @@ try { channel = new BroadcastChannel(CHANNEL); } catch { /* postMessage alone st
 /* Everything the projector needs to draw, and nothing about the designer. */
 const picture = () => ({
   aspect: doc.aspect, black: doc.black, layers: doc.layers, fade: live.fade,
-  blackout: live.blackout, pattern: live.pattern, laser: live.laser ? live.laserPos : null
+  blackout: live.blackout, pattern: live.pattern, laser: live.laser ? live.laserPos : null, show: live.show && { ...live.show, on: showSurface() }
 });
+/* Where the show plays: the whole picture, or one surface, which can still be dragged while it runs. */
+const showSurface = () => { const l = live.show && live.show.surface && doc.layers.find(x => x.id === live.show.surface && x.type === 'quad'); return l ? { points: l.points, warp: l.warp, mesh: l.mesh, cal: l.cal } : null; };
 
 /* ============================ 10. PROJECTOR WINDOW ============================ */
 if (IS_OUTPUT) {
@@ -1751,7 +2234,7 @@ if (IS_OUTPUT) {
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^f$/i.test(e.key)) full(); else if (/^[1-9b]$/i.test(e.key)) send({ type: 'KEY', key: e.key });
+    if (/^f$/i.test(e.key)) full(); else if (/^[1-9bw ]$/i.test(e.key)) send({ type: 'KEY', key: e.key });
   });
   addEventListener('resize', () => { size(); report(); });
   addEventListener('pagehide', () => send({ type: 'OUT_CLOSED' }));
@@ -1986,6 +2469,7 @@ const SCENE_KEYS = 9;
 function playScene(id) {
   const s = doc.scenes.find(x => x.id === id);
   if (!s) return;
+  if (live.show) stopShow();
   const from = { black: doc.black, layers: clone(doc.layers) }, before = { ...picture() };
   before.layers = from.layers;
   mark();
@@ -2124,7 +2608,7 @@ const editable = () => selected().filter(l => !l.locked);
 function drawOverlay() {
   const W = over.width, H = over.height, d = stage.dpr;
   cx.clearRect(0, 0, W, H);
-  if (document.body.classList.contains('present')) return;
+  if (document.body.classList.contains('present') || (live.show && !live.show.surface)) return;
   const line = (a, b, c, e) => { cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, e); cx.stroke(); };
   if (ui.grid) {
     cx.lineWidth = d; cx.strokeStyle = 'rgba(255,255,255,.09)';
@@ -2528,7 +3012,7 @@ function maskTab(l) {
 function designTab(l) {
   const list = Object.entries(D).filter(([, d]) => ui.cat === 'all' || d.cat === ui.cat), groups = CATS.filter(([c]) => list.some(([, d]) => d.cat === c));
   return `<div class="card">
-      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
+      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
       <div class="gal">${groups.map(([c, t]) => (groups.length > 1 ? `<h4>${t}</h4>` : '') + list.filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-design="${k}" class="${l.source === 'shader' && l.preset === k && !l.glsl ? 'on' : ''}" title="${esc(d.name)}"><canvas width="96" height="64" data-th="${k}"></canvas><span>${esc(d.name)}</span></button>`).join('')).join('')}</div>
       <label class="tick">Keep my colors when I switch<input type="checkbox" id="keepCol"${ui.keepColors ? ' checked' : ''}></label></div>
     <div class="card"><div class="head">Colors <span class="row">${['color', 'color2', 'color3'].map((k, i) => `<input type="color" data-col="${k}" value="${l[k]}" aria-label="Color ${i + 1}">`).join('')}</span></div>
@@ -2866,7 +3350,8 @@ const help = () => showDialog(`<h2>Set up in five steps</h2>
   <tr><td>Next pin</td><td><kbd>Tab</kbd></td></tr><tr><td>Select several</td><td><kbd>Shift</kbd> click, or drag a box</td></tr>
   <tr><td>Undo, redo</td><td><kbd>Ctrl Z</kbd> <kbd>Ctrl Y</kbd></td></tr><tr><td>Copy, group</td><td><kbd>Ctrl D</kbd> <kbd>Ctrl G</kbd></td></tr>
   <tr><td>Order, delete</td><td><kbd>[</kbd> <kbd>]</kbd> <kbd>Delete</kbd></td></tr><tr><td>Snap, grid, magnifier</td><td><kbd>S</kbd> <kbd>G</kbd> <kbd>M</kbd></td></tr>
-  <tr><td>Blackout, video play or pause</td><td><kbd>B</kbd> <kbd>Space</kbd></td></tr><tr><td>Projector window, present here</td><td><kbd>P</kbd> <kbd>F</kbd></td></tr></table>
+  <tr><td>Blackout, video play or pause</td><td><kbd>B</kbd> <kbd>Space</kbd></td></tr><tr><td>Projector window, present here</td><td><kbd>P</kbd> <kbd>F</kbd></td></tr>
+  <tr><td>White wall show, pause it</td><td><kbd>W</kbd> <kbd>Space</kbd></td></tr></table>
   <div class="row wrap"><button class="btn main" data-do="close">Got it</button><button class="btn" data-do="offline">Download offline copy</button></div>`);
 async function systemCheck() {
   const rows = []; const add = (lvl, t, d) => rows.push([lvl, t, d]);
@@ -2897,11 +3382,110 @@ async function systemCheck() {
   return rows;
 }
 
+/* ============================ 18b. THE WHITE WALL SHOW: PLAYER ============================ */
+const player = { score: null, state: 'none', ctx: null, buf: null, src: null, gain: null, sound: true, vol: 0.8, loop: false, act: -1, waiting: null };
+const SCORE_RATE = 32000;
+/* The music is made once, in the background. If this page may not start a worker, it is made here in small steps. */
+function makeScore() {
+  if (player.state !== 'none') return player.waiting;
+  player.state = 'making';
+  const here = async () => { const g = renderScore(SCORE_RATE); for (;;) { const r = g.next(); if (r.done) return r.value; await new Promise(f => setTimeout(f, 0)); } };
+  const away = () => new Promise((ok, no) => {
+    const url = URL.createObjectURL(new Blob([`onmessage=e=>{const g=(${renderScore})(e.data);let r;do r=g.next();while(!r.done);postMessage(r.value,[r.value.L.buffer,r.value.R.buffer])}`], { type: 'text/javascript' }));
+    const w = new Worker(url), end = f => v => { w.terminate(); URL.revokeObjectURL(url); clearTimeout(late); f(v); }, late = setTimeout(end(no), 60000);
+    w.onmessage = e => end(ok)(e.data); w.onerror = e => { e.preventDefault(); end(no)(e); }; w.postMessage(SCORE_RATE);
+  });
+  player.waiting = Promise.resolve().then(away).catch(here).then(s => { player.score = s; player.state = 'ready'; paintShow(); }).catch(() => { player.state = 'failed'; paintShow(); });
+  return player.waiting;
+}
+function hush() { if (player.src) { try { player.src.stop(); } catch { /* not started */ } player.src.disconnect(); player.src = null; } }
+/* Start the music at the point the picture has reached. */
+function soundShow() {
+  hush();
+  const h = live.show, c = player.ctx;
+  if (!h || h.paused || !player.sound || !player.score || !c) return;
+  if (!player.buf) { const s = player.score; player.buf = c.createBuffer(2, s.L.length, s.sr); player.buf.copyToChannel(s.L, 0); player.buf.copyToChannel(s.R, 1); }
+  const n = player.src = c.createBufferSource(), T = showTime(h, wall()) + (c.outputLatency || c.baseLatency || 0);
+  if (!player.loop && T >= SHOW.total) return;
+  n.buffer = player.buf; n.loop = player.loop; n.loopStart = 0; n.loopEnd = SHOW.total; n.connect(player.gain);
+  if (T >= 0) n.start(c.currentTime, T); else n.start(c.currentTime - T, 0);
+}
+async function playShow(from = 0) {
+  if (player.busy) return;
+  player.busy = true; paintShow();
+  try {
+    /* Sound may only start from a press, so wake it before anything else. */
+    if (player.sound && !player.ctx) try { player.ctx = new (window.AudioContext || window.webkitAudioContext)(); player.gain = player.ctx.createGain(); player.gain.gain.value = player.vol; player.gain.connect(player.ctx.destination); } catch { player.ctx = null; }
+    if (player.ctx) player.ctx.resume().catch(() => {});
+    if (player.sound) await makeScore();
+    if (R.gl) for (const a of SHOW) R.program(D[a.key].code);
+    for (let i = 0; R.gl && i < 100 && SHOW.some(a => !R.ready(R.program(D[a.key].code))); i++) await new Promise(f => setTimeout(f, 50));
+  } finally { player.busy = false; }
+  const s = $('showOn'), surface = s && s.value ? s.value : null;
+  live.blackout = false; live.fade = null;
+  live.show = { start: wall() + 0.6 - from, paused: false, at: 0, loop: player.loop, surface };
+  player.act = -1; soundShow(); sync(); paint(); paintShow();
+  if (player.sound && player.state === 'failed') toast('The music could not be made here, so the show is silent');
+}
+function pauseShow() {
+  const h = live.show; if (!h) return;
+  const T = showTime(h, wall());
+  if (h.paused) { h.start = wall() - h.at; h.paused = false; } else { h.at = T; h.paused = true; }
+  soundShow(); sync(); paintShow();
+}
+function seekShow(T) {
+  const h = live.show; if (!h) { playShow(T); return; }
+  if (h.paused) h.at = T; else h.start = wall() - T;
+  soundShow(); sync(); showTick(wall(), true);
+}
+function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint(); paintShow(); }
+const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function showTick(t, force) {
+  const T = clamp(showTime(live.show, t), 0, SHOW.total), i = T >= SHOW.total ? SHOW.length : showAct(T);
+  if (i !== player.act) { player.act = i; paintShow(); }
+  if ($('showPop').hidden || !$('showSeek')) return;
+  const k = Math.floor(T * 4); if (k === player.tick && !force) return; player.tick = k;
+  if (document.activeElement !== $('showSeek') || force) $('showSeek').value = T;
+  $('showClock').textContent = clock(T) + ' of ' + clock(SHOW.total);
+}
+function paintShow() {
+  $('showBtn').textContent = live.show ? 'Show is playing' : 'White wall show'; $('showBtn').classList.toggle('go', !!live.show);
+  const box = $('showPop'); if (box.hidden) return;
+  if (player.state === 'none' && player.sound) makeScore();
+  const h = live.show, T = h ? clamp(showTime(h, wall()), 0, SHOW.total) : 0, over = h && T >= SHOW.total, now = h && !over ? showAct(T) : -1, was = $('showOn') ? $('showOn').value : '';
+  box.innerHTML = `<div class="head">White wall show <button class="btn s" data-close>Close</button></div>
+    <p class="note">Three minutes for one bare wall, with its own music. Dim the room and let the picture fill the wall.</p>
+    <div class="row">${!h || over ? `<button class="btn go grow" data-show="play"${player.busy ? ' disabled' : ''}>${player.busy ? 'Getting ready…' : over ? 'Play again' : 'Play the show'}</button>` : `<button class="btn main grow" data-show="pause">${h.paused ? 'Resume' : 'Pause'}</button>`}${h ? '<button class="btn" data-show="stop">Stop</button>' : ''}</div>
+    ${linked() ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
+    <label class="f"><span>Time <output id="showClock">${clock(T)} of ${clock(SHOW.total)}</output></span><input type="range" id="showSeek" min="0" max="${SHOW.total}" step="0.1" value="${T}" aria-label="Place in the show"></label>
+    <div class="acts">${SHOW.map((a, i) => `<button data-act="${i}" class="${i === now ? 'on' : ''}">${a.name}<small>${clock(a.at)}</small></button>`).join('')}</div>
+    <label class="tick">Music<input type="checkbox" id="showSound"${player.sound ? ' checked' : ''}></label>
+    ${player.sound ? `<label class="f"><span>Volume <output id="showVolOut">${Math.round(player.vol * 100)}%</output></span><input type="range" id="showVol" min="0" max="1" step="0.01" value="${player.vol}"></label>` : ''}
+    <label class="tick">Start over at the end<input type="checkbox" id="showLoop"${player.loop ? ' checked' : ''}></label>
+    <label class="f">Play it on<select id="showOn"><option value="">The whole picture</option>${doc.layers.filter(l => l.type === 'quad').map(l => `<option value="${esc(l.id)}"${(h ? h.surface : was) === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>`;
+}
+$('showPop').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.act !== undefined) { seekShow(SHOW[+b.dataset.act].at); return; }
+  const k = b.dataset.show; if (k === 'play') playShow(); else if (k === 'pause') pauseShow(); else if (k === 'stop') stopShow(); else if (k === 'open') openOutput();
+});
+$('showPop').addEventListener('input', e => {
+  if (e.target.id === 'showSeek') { if (live.show) seekShow(+e.target.value); $('showClock').textContent = clock(+e.target.value) + ' of ' + clock(SHOW.total); }
+  else if (e.target.id === 'showVol') { player.vol = +e.target.value; if (player.gain) player.gain.gain.value = player.vol; $('showVolOut').textContent = Math.round(player.vol * 100) + '%'; }
+});
+$('showPop').addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'showSound') { player.sound = t.checked; if (!t.checked) hush(); else if (live.show && !player.ctx) { const T = showTime(live.show, wall()); playShow(T); return; } else soundShow(); paintShow(); }
+  else if (t.id === 'showLoop') { player.loop = t.checked; if (live.show) { const T = showTime(live.show, wall()); live.show.loop = player.loop; if (!live.show.paused) live.show.start = wall() - Math.min(T, SHOW.total); soundShow(); sync(); } }
+  else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); }
+  else if (t.id === 'showSeek') t.blur();
+});
+
 /* ============================ 19. BUTTONS, KEYS, FRAME LOOP ============================ */
 function togglePop(id, on) {
-  for (const p of ['camPop', 'audioPop', 'necPop']) if (p !== id) $(p).hidden = true;
+  for (const p of ['camPop', 'audioPop', 'necPop', 'showPop']) if (p !== id) $(p).hidden = true;
   const e = $(id); e.hidden = on === undefined ? !e.hidden : !on;
-  if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec })[id]();
+  if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec, showPop: paintShow })[id]();
 }
 document.querySelectorAll('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
 $('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); e.target.closest('.pop').hidden = true; } });
@@ -2949,12 +3533,14 @@ addEventListener('mousemove', () => { if (!document.body.classList.contains('pre
 function hotkey(k) {
   if (/^[1-9]$/.test(k)) { const s = doc.scenes[+k - 1]; if (s) playScene(s.id); else toast('Scene ' + k + ' is empty'); return true; }
   if (/^b$/i.test(k)) { setBlackout(!live.blackout); return true; }
+  if (/^w$/i.test(k)) { if (live.show) stopShow(); else playShow(); return true; }
+  if (k === ' ' && live.show) { pauseShow(); return true; }
   return false;
 }
 addEventListener('keydown', e => {
   const t = e.target, tn = t.tagName, typing = tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes(t.type));
   if (!$('dialog').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDialog(); } return; }
-  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
+  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
   if (typing) return;
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   const go = fn => { e.preventDefault(); fn(); };
@@ -2967,7 +3553,7 @@ addEventListener('keydown', e => {
   const n = e.shiftKey ? 10 : 1, slide = tn === 'INPUT' && t.type === 'range';
   if (!slide && k === 'arrowleft') go(() => nudge(-n, 0)); else if (!slide && k === 'arrowright') go(() => nudge(n, 0));
   else if (!slide && k === 'arrowup') go(() => nudge(0, -n)); else if (!slide && k === 'arrowdown') go(() => nudge(0, n));
-  else if (hotkey(e.key)) e.preventDefault();
+  else if (!(e.key === ' ' && (tn === 'BUTTON' || t.dataset.sc)) && hotkey(e.key)) e.preventDefault();
   else if (k === 'delete' || k === 'backspace') go(() => { const l = primary(); if (l && l.type === 'mask' && ui.pins.size) removePoints(l); else removeLayers(ui.sel.filter(i => !doc.layers.find(x => x.id === i).locked)); });
   else if (k === 'tab' && primary() && (document.activeElement === document.body || t === over)) go(() => { const l = primary(), m = pinsOf(l).length, i = ui.pins.size ? [...ui.pins][0] : e.shiftKey ? 0 : -1; ui.pins = new Set([mod(i + (e.shiftKey ? -1 : 1), m)]); paint(); });
   else if (k === '[') order(-1); else if (k === ']') order(1);
@@ -2997,6 +3583,7 @@ function frame(now) {
   const v = $('vpos'), l = v && primary();
   if (l) { const p = videoPos(l.video, t); v.textContent = p.toFixed(1) + ' / ' + (l.video.dur || 0).toFixed(1) + ' s'; const s = $('vseek'); if (document.activeElement !== s) s.value = p; }
   if (now - secondTick > 1000) { secondTick = now; media.tidy(); media.warm(out.warm || []); }
+  if (live.show) showTick(t);
   if (pace.count(now)) hud();
 }
 
@@ -3005,7 +3592,7 @@ if (!storageOk) banner('This browser is not letting the studio autosave. Use Sav
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
 fitStage(); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

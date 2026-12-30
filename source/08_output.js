@@ -7,8 +7,10 @@ try { channel = new BroadcastChannel(CHANNEL); } catch { /* postMessage alone st
 /* Everything the projector needs to draw, and nothing about the designer. */
 const picture = () => ({
   aspect: doc.aspect, black: doc.black, layers: doc.layers, fade: live.fade,
-  blackout: live.blackout, pattern: live.pattern, laser: live.laser ? live.laserPos : null
+  blackout: live.blackout, pattern: live.pattern, laser: live.laser ? live.laserPos : null, show: live.show && { ...live.show, on: showSurface() }
 });
+/* Where the show plays: the whole picture, or one surface, which can still be dragged while it runs. */
+const showSurface = () => { const l = live.show && live.show.surface && doc.layers.find(x => x.id === live.show.surface && x.type === 'quad'); return l ? { points: l.points, warp: l.warp, mesh: l.mesh, cal: l.cal } : null; };
 
 /* ============================ 10. PROJECTOR WINDOW ============================ */
 if (IS_OUTPUT) {
@@ -90,7 +92,7 @@ if (IS_OUTPUT) {
   addEventListener('contextmenu', e => e.preventDefault());
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (/^f$/i.test(e.key)) full(); else if (/^[1-9b]$/i.test(e.key)) send({ type: 'KEY', key: e.key });
+    if (/^f$/i.test(e.key)) full(); else if (/^[1-9bw ]$/i.test(e.key)) send({ type: 'KEY', key: e.key });
   });
   addEventListener('resize', () => { size(); report(); });
   addEventListener('pagehide', () => send({ type: 'OUT_CLOSED' }));

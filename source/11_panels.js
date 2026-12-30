@@ -139,7 +139,7 @@ function maskTab(l) {
 function designTab(l) {
   const list = Object.entries(D).filter(([, d]) => ui.cat === 'all' || d.cat === ui.cat), groups = CATS.filter(([c]) => list.some(([, d]) => d.cat === c));
   return `<div class="card">
-      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
+      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
       <div class="gal">${groups.map(([c, t]) => (groups.length > 1 ? `<h4>${t}</h4>` : '') + list.filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-design="${k}" class="${l.source === 'shader' && l.preset === k && !l.glsl ? 'on' : ''}" title="${esc(d.name)}"><canvas width="96" height="64" data-th="${k}"></canvas><span>${esc(d.name)}</span></button>`).join('')).join('')}</div>
       <label class="tick">Keep my colors when I switch<input type="checkbox" id="keepCol"${ui.keepColors ? ' checked' : ''}></label></div>
     <div class="card"><div class="head">Colors <span class="row">${['color', 'color2', 'color3'].map((k, i) => `<input type="color" data-col="${k}" value="${l[k]}" aria-label="Color ${i + 1}">`).join('')}</span></div>
@@ -477,7 +477,8 @@ const help = () => showDialog(`<h2>Set up in five steps</h2>
   <tr><td>Next pin</td><td><kbd>Tab</kbd></td></tr><tr><td>Select several</td><td><kbd>Shift</kbd> click, or drag a box</td></tr>
   <tr><td>Undo, redo</td><td><kbd>Ctrl Z</kbd> <kbd>Ctrl Y</kbd></td></tr><tr><td>Copy, group</td><td><kbd>Ctrl D</kbd> <kbd>Ctrl G</kbd></td></tr>
   <tr><td>Order, delete</td><td><kbd>[</kbd> <kbd>]</kbd> <kbd>Delete</kbd></td></tr><tr><td>Snap, grid, magnifier</td><td><kbd>S</kbd> <kbd>G</kbd> <kbd>M</kbd></td></tr>
-  <tr><td>Blackout, video play or pause</td><td><kbd>B</kbd> <kbd>Space</kbd></td></tr><tr><td>Projector window, present here</td><td><kbd>P</kbd> <kbd>F</kbd></td></tr></table>
+  <tr><td>Blackout, video play or pause</td><td><kbd>B</kbd> <kbd>Space</kbd></td></tr><tr><td>Projector window, present here</td><td><kbd>P</kbd> <kbd>F</kbd></td></tr>
+  <tr><td>White wall show, pause it</td><td><kbd>W</kbd> <kbd>Space</kbd></td></tr></table>
   <div class="row wrap"><button class="btn main" data-do="close">Got it</button><button class="btn" data-do="offline">Download offline copy</button></div>`);
 async function systemCheck() {
   const rows = []; const add = (lvl, t, d) => rows.push([lvl, t, d]);

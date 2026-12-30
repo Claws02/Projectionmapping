@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>UM361X Projection Studio</title>
-<meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
+<meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. Includes a three minute show with music for one bare white wall. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
 <style id="studio-css">
 /* ============================ 1. LOOK ============================ */
 :root {
@@ -158,6 +158,13 @@ input[type=color] { width: 36px; height: 28px; border: 1px solid var(--line); bo
 .meter i { display: block; height: 9px; background: var(--app); border-radius: 4px; overflow: hidden; }
 .meter i::after { content: ''; display: block; height: 100%; width: calc(var(--v, 0) * 100%); background: var(--c, var(--blue)); }
 
+/* White wall show */
+.acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.acts button { background: var(--app); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; min-height: 34px; cursor: pointer; text-align: left; font-size: 12.5px; display: flex; justify-content: space-between; gap: 6px; }
+.acts button:hover { border-color: #64748b; }
+.acts button.on { border-color: var(--blue); background: var(--blue-soft); }
+.acts small { font: 12px var(--mono); color: var(--soft); }
+
 /* Cue deck */
 #deck { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; min-height: 66px; }
 #cues { display: flex; gap: 7px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px; scrollbar-width: thin; }
@@ -238,6 +245,7 @@ body.present.moved #exitPresent { opacity: .95; }
     <button class="btn" id="saveBtn">Save</button>
     <button class="btn" id="loadBtn">Load</button>
     <input type="file" id="loadFile" accept=".json,application/json" hidden>
+    <button class="btn main" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
     <button class="btn" id="presentBtn" title="Full-screen this window (F)">Present</button>
     <button class="btn go" id="outBtn" title="Open the clean window to drag onto the projector (P)">Projector Output</button>
   </header>
@@ -306,6 +314,7 @@ body.present.moved #exitPresent { opacity: .95; }
     <section class="pop" id="camPop" hidden></section>
     <section class="pop" id="audioPop" hidden></section>
     <section class="pop" id="necPop" hidden></section>
+    <section class="pop" id="showPop" hidden></section>
   </div>
 
   <footer id="deck">

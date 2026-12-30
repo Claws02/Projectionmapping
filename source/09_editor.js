@@ -225,6 +225,7 @@ const SCENE_KEYS = 9;
 function playScene(id) {
   const s = doc.scenes.find(x => x.id === id);
   if (!s) return;
+  if (live.show) stopShow();
   const from = { black: doc.black, layers: clone(doc.layers) }, before = { ...picture() };
   before.layers = from.layers;
   mark();

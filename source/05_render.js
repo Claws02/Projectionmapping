@@ -306,7 +306,7 @@ class Renderer {
     if (!gl || this.lost) return;
     if (s.blackout) { this.begin(null); return; }
     if (s.pattern) { this.begin(null); this.dot({ x: 0, y: 0 }, 1); return; }
-    this.compose(s, t, null);
+    this.compose(s.show ? showPicture(s, t) : s, t, null);
     if (s.laser) this.dot(s.laser, 0);
     this.sweep();
   }

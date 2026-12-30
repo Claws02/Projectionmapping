@@ -42,7 +42,7 @@ const editable = () => selected().filter(l => !l.locked);
 function drawOverlay() {
   const W = over.width, H = over.height, d = stage.dpr;
   cx.clearRect(0, 0, W, H);
-  if (document.body.classList.contains('present')) return;
+  if (document.body.classList.contains('present') || (live.show && !live.show.surface)) return;
   const line = (a, b, c, e) => { cx.beginPath(); cx.moveTo(a, b); cx.lineTo(c, e); cx.stroke(); };
   if (ui.grid) {
     cx.lineWidth = d; cx.strokeStyle = 'rgba(255,255,255,.09)';
