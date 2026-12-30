@@ -279,6 +279,7 @@ body.compact input[type=color] { width: 48px; height: 44px; }
 body.compact .tabs button { min-height: 46px; font-size: 14px; padding: 8px 4px; }
 body.compact .gal { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: none; overflow: visible; }
 body.compact .pal { gap: 8px; } body.compact .pal button { width: 52px; height: 40px; }
+.btn.wideb { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; } .btn.wideb small { font: 12px var(--mono); opacity: .85; }
 body.compact .acts button { min-height: 46px; align-items: center; font-size: 13.5px; }
 body.compact #toast { bottom: calc(76px + env(safe-area-inset-bottom)); font-size: 14px; width: max-content; }
 body.compact .pad { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 6px; }
@@ -1715,6 +1716,305 @@ const SHOW = [
 ];
 { let b = 0; for (const a of SHOW) { a.at = b * 2.4; a.len = a.bars * 2.4; b += a.bars; } SHOW.total = b * 2.4; }
 
+/* ============================ 4c. THE LIVING WALL: ACTS ============================
+   The second show. The wall is never replaced here: every scene is the same bare plaster, and the plaster itself
+   is what moves. Each act says how far the wall stands out at a point, H(), and LIVE_SKIN lights it like the real
+   thing, with one lamp raking across it. Same clock as the first show: a beat is 0.6 s and a bar is 2.4 s.
+   Each scene can run a little past its own length, because the next one fades in over it. */
+const LIVE_SKIN = `
+const float EYE=2.4;
+float T, TOP=.45;                               // seconds into the act, and the highest the wall ever gets in it
+bool STILL=false;                               // true where nothing near this pixel moves, so it can be lit as a flat wall
+float H(vec2 p);                                // how far the wall stands out here, in picture heights
+struct Skin{ vec2 q; float h; vec3 n; float ao; vec3 g; };
+float smax(float a,float b,float k){ k=min(k,max(min(a,b),0.)*2.+1e-4); float h=max(k-abs(a-b),0.)/k; return max(a,b)+h*h*k*.25; }
+float lub(float t){ float f=mod(t,1.2); return exp(-f*9.)*ss(0.,.05,f)+.6*exp(-max(f-.26,0.)*10.)*ss(.24,.30,f); }     // a heartbeat
+float nq(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*f*(f*(f*6.-15.)+10.); return mix(mix(hc(i),hc(i+vec2(1,0)),f.x),mix(hc(i+vec2(0,1)),hc(i+vec2(1,1)),f.x),f.y); }
+/* The same noise with its slope, so a bump costs one look and not three. */
+vec3 nd3(vec2 p){ vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.),d=30.*f*f*(f*(f-2.)+1.); float a=hc(i),b=hc(i+vec2(1,0)),c=hc(i+vec2(0,1)),e=hc(i+vec2(1,1)); return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+e)*u.x*u.y,d*(vec2(b-a,c-a)+(a-b-c+e)*u.yx)); }
+vec3 grain(vec2 p){ mat2 A=mat2(.8,.6,-.6,.8),B=mat2(.28,.96,-.96,.28),C=mat2(-.6,.8,-.8,-.6); vec3 a=nd3(A*p*8.),b=nd3(B*p*19.),c=nd3(C*p*47.); return vec3(a.x*.52+b.x*.30+c.x*.18,a.yz*A*4.16+b.yz*B*5.7+c.yz*C*8.46); }   // hand-laid plaster, and which way it leans
+Skin touch(vec2 p){
+  Skin s; float h=0.; vec2 q=p; if(STILL){ s.q=p; s.h=0.; s.g=grain(p); s.n=normalize(vec3(-s.g.yz*.0095,1.)); s.ao=1.; return s; }
+  for(int i=0;i<3;i++){ h=mix(h,H(q),i==0?1.:.8); q=p*(1.-h/EYE); }
+  s.q=q; s.h=H(q); s.g=grain(q); float e=.0032; vec2 g=vec2(s.h-H(q+vec2(e,0.)),s.h-H(q+vec2(0.,e)))/e-s.g.yz*.0095;
+  s.n=normalize(vec3(g,1.)); vec2 w=vec2(.045,.036); s.ao=1.-.75*sat(((H(q+w)+H(q-w))*.5-s.h)*11.); return s;
+}
+float shadow(vec2 q,float h,vec3 l){ float a=1.; if(STILL||h>TOP) return 1.; float far=min(1.,(TOP-h)/(l.z-h)); for(int i=1;i<6;i++){ float s=float(i)/5.5; s*=s*.7+.3; s*=far; vec3 r=mix(vec3(q,h+.004),l,s); a=min(a,sat((r.z-H(r.xy))/(.012+.16*s)+.62)); } return a*a*(3.-2.*a); }
+const vec3 LAMP=vec3(1.,.90,.77), SKY=vec3(.40,.60,1.);
+vec3 lampAt(float t,float z){ return vec3(-.80+.05*sin(t*.21),.56+.03*sin(t*.33),z); }
+/* Plain plaster under the lamp. al is its own colour, so scenes can tint it. */
+vec3 lit(Skin s,vec3 al,vec3 l,float key){
+  vec3 d=l-vec3(s.q,s.h); float r=dot(d,d), nl=max(dot(s.n,d)/sqrt(r),0.);
+  vec3 c=LAMP*key*nl/(.30+r)*shadow(s.q,s.h,l); c+=SKY*.085*max(dot(s.n,normalize(vec3(.75,-.35,.55))),0.)*s.ao+vec3(.034,.034,.040)*s.ao;
+  return c*al*(.89+.13*s.g.x);
+}
+`;
+const LIVE = SHOW_LIB + LIVE_SKIN;
+
+/* Act 1. A bare wall, long enough to be believed. Then it takes a breath. */
+act('livebreath', 'It Breathes', 10, LIVE + `
+float breath(float b){ return .5-.5*cos(6.2832*clamp(fract(b*.5)*1.08,0.,1.)); }
+float amp(float b){ return ss(1.6,5.,b)*.55+.45*ss(5.,8.4,b); }
+float H(vec2 p){
+  float b=T/BAR, a=amp(b), in1=breath(b)*a; if(a<.001) return 0.; in1+=.35*ss(9.,9.9,b);
+  vec2 q=p-vec2(.0,.02); float r=dot(q*vec2(1.35,1.55),q*vec2(1.35,1.55)), chest=exp(-r*2.6);
+  float h=chest*(.035*a+.150*in1);
+  float x=abs(q.x), v=(q.y-.10+1.15*x*x-.42*x)*8.2; float rib=pow(.5+.5*cos(v*3.1416),1.2)*ss(.035,.13,x)*ss(.60,.36,x)*ss(-.44,-.26,q.y+.25*x)*ss(.44,.28,q.y);
+  h+=rib*.017*ss(4.2,6.6,b)*(1.05-.55*in1); h-=.010*exp(-x*x*420.)*ss(.40,.1,abs(q.y))*ss(4.2,6.6,b);
+  float hb=ss(5.6,6.8,b); if(hb>0.){ vec2 c=vec2(.10,.06); float d=length(p-c), f=mod(T,1.2); h+=hb*(.030*lub(T)*exp(-d*d*26.)+.010*exp(-pow((d-f*.95)*13.,2.))*exp(-f*2.2)); }
+  return h;
+}
+float veins(vec2 p){ vec2 d=p-vec2(.10,.06); float r=length(d), v=0., a=1.; d/=r+1e-4; r+=.05*(nq(p*7.)-.5); vec2 q=d*(1.5+r*1.9)+3.+.22*vec2(nq(p*5.),nq(p*5.+9.));     // branches run outward from the heart
+  for(int i=0;i<3;i++){ float n=1.-abs(2.*nq(q)-1.); v+=a*pow(n,mix(9.,26.,sat(r*1.7))); q=q*1.9+vec2(3.7,8.1); a*=.66; } return v*ss(.02,.12,r); }
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,25.8); float b=T/BAR; Skin s=touch(p);
+  float on=ss(0.,1.1,b); vec3 c=lit(s,vec3(.95,.93,.90),lampAt(T,.70),.76*on);
+  float hb=ss(6.4,8.,b); if(hb>0.){ float d=length(s.q-vec2(.10,.06)), f=mod(T,1.2), run=exp(-pow((d-f*1.05)*4.6,2.))*exp(-f*1.1)+.25; float v=veins(s.q); float grow=ss(0.,.25,(b-6.4)*.42-d);
+    c*=1.-.25*hb*grow; v*=exp(-d*1.1)*1.5; c+=vec3(1.,.10,.035)*hb*grow*(v*run*.62+.10*run*exp(-d*3.)+.34*lub(T)*exp(-d*d*20.)); }
+  return film(c*1.25)*melt(uv,.13)*on;
+}`);
+
+/* Act 2. Something long is in there. It never comes out. */
+act('liveunder', 'Under The Skin', 10, LIVE + `
+const int NODES=16; int lo=0, hi=-1;
+vec2 path(float t){                              // in from the side, round the wall, closer each time
+  float g=3.5-.86*t-.012*t*t, k=ss(3.,23.,t); vec2 r=mix(vec2(.50,.315),vec2(.185,.165),k); r*=1.+.055*sin(t*3.1);
+  return mix(vec2(-1.05,-.02),vec2(cos(g),sin(g))*r,ss(-1.,2.6,t));
+}
+vec2 nd[NODES]; float rad[NODES];
+void body(){ for(int i=0;i<NODES;i++){ float k=float(i)/float(NODES-1), s=T-k*3.1; nd[i]=path(s); nd[i]+=.0; rad[i]=mix(.054,.070,ss(0.,.4,k))*ss(1.03,.42,k)+.005; if(i==0) rad[i]=.046; if(i==1) rad[i]=.066; } }
+/* Only the pieces near this pixel matter. */
+void near(vec2 p){ for(int i=0;i<NODES-1;i++){ vec2 m=(nd[i]+nd[i+1])*.5-p; float R=length(nd[i]-nd[i+1])*.5+rad[i]*2.5+.17; if(dot(m,m)<R*R){ if(hi<0) lo=i; hi=i; } } }
+/* Nearest piece of the body: x how far out, y along it, z across it. */
+vec3 worm(vec2 p){
+  vec3 o=vec3(0.,0.,9.); float h=0.;
+  for(int i=lo;i<=hi;i++){ vec2 a=nd[i], ab=nd[i+1]-a, ap=p-a; float u=sat(dot(ap,ab)/(dot(ab,ab)+1e-5)), r=mix(rad[i],rad[i+1],u); vec2 d=ap-ab*u; float q=dot(d,d)/(r*r); if(q>6.) continue;
+    float m=r*1.12*exp(-q*.95)*sat((6.-q)*.4); if(m>o.x) o=vec3(m,float(i)+u,sqrt(q)*sign(ab.x*ap.y-ab.y*ap.x)); h=smax(h,m,min(.022,m*.35)); }
+  o.x=h; return o;
+}
+vec2 hd;
+float head(vec2 p){ vec2 d=p-nd[0]; if(dot(d,d)>.05) return 0.; vec2 q=vec2(dot(d,hd),dot(d,vec2(-hd.y,hd.x))); float w=mix(.062,.030,ss(-.04,.10,q.x)), y=q.y/w, x=(q.x-.015)/.078; float h=.088*exp(-pow(x*x+y*y,1.35)*.9); vec2 e=(vec2(q.x-.022,abs(q.y)-.034))/.017; h+=.022*exp(-dot(e,e)); vec2 n=(vec2(q.x-.082,abs(q.y)-.011))/.007; h-=.006*exp(-dot(n,n)); return h; }
+float H(vec2 p){ float h=smax(worm(p).x,head(p),.03); float w=length(p-nd[0]); return h*ss(.3,2.,T)+.0045*sin(w*46.-T*9.)*exp(-w*5.)*ss(.8,3.,T); }
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,25.4); TOP=.13; body(); hd=normalize(nd[0]-nd[1]+1e-4); near(p); { vec2 d=p-nd[0]; if(hi<0){ STILL=dot(d,d)>.27; lo=0; } } float b=T/BAR; Skin s=touch(p); vec3 w=worm(s.q);
+  float on=ss(.004,.035,w.x)*ss(1.6,.7,abs(w.z)); vec3 al=vec3(.95,.93,.90);
+  if(on>0.){                                    // scales print through the plaster, and a row of spines
+    vec2 g=vec2(w.y*5.2,w.z*4.2); g.x+=.5*mod(floor(g.y),2.); vec2 f=fract(g)-.5; float sc=length(vec2(f.x+.25,f.y)*vec2(.9,1.1)); vec2 dir=normalize(nd[int(min(w.y,14.))]-nd[int(min(w.y,14.))+1]+1e-4), side=vec2(-dir.y,dir.x);
+    float tail=ss(14.,9.,w.y)*ss(.2,2.4,w.y); vec2 k=(dir*f.x*1.3+side*f.y*.9)*ss(.62,.30,sc); s.n=normalize(s.n+vec3(k*.85*on*tail,0.)); al*=1.-.22*on*tail*ss(.40,.58,sc);
+    float ridge=exp(-w.z*w.z*16.)*(.5+.5*sin(w.y*13.)); s.n=normalize(s.n+vec3(-dir*cos(w.y*13.)*.8*exp(-w.z*w.z*14.)*on*tail,0.)); al*=1.+.10*ridge*on;
+  }
+  vec3 c=lit(s,al,lampAt(T,.70),.76);
+  float glow=ss(6.6,9.2,b); c*=1.-.45*glow; c+=vec3(.10,.62,1.)*glow*on*(.10+.45*pow(.5+.5*sin(w.y*1.6-T*5.),3.))*exp(-w.z*w.z*1.6);
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+/* Act 3. Hands, then a face, pressing against the inside of the wall. */
+act('livereach', 'It Reaches Out', 10, LIVE + `
+float cap(vec2 p,vec2 a,vec2 b,float ra,float rb,float za,float zb){ vec2 d=b-a, q=p-a; float u=sat(dot(q,d)/dot(d,d)), r=mix(ra,rb,u); q-=d*u; float k=dot(q,q)/(r*r); return k>8.?0.:mix(za,zb,u)*(.50*exp(-k*k*1.1)+.50*exp(-k*.55)*sat((8.-k)*.3)); }
+/* One open hand. out: how hard it presses. curl: fingers bend and drag. */
+float hand(vec2 p,vec2 at,float turn,float size,float flip,float o,float curl){
+  if(o<.01) return 0.; vec2 q=rot(turn)*(p-at)/size; q.x*=flip; float far=dot(q*vec2(1.,.8),q*vec2(1.,.8)); if(far>3.4) return 0.;
+  float h=cap(q,vec2(0.,-.42),vec2(0.,.08),.33,.37,.20,.17); h=smax(h,cap(q,vec2(-.02,-1.5),vec2(0.,-.42),.26,.28,.02,.13),.08);
+  for(int i=0;i<4;i++){ float k=float(i), a=(k-1.45)*.185*(1.-.25*curl)+.035*sin(T*2.3+k*1.7), len=(i==0?.80:i==1?.98:i==2?.92:.70)*(1.-.24*curl); vec2 b=vec2((k-1.5)*.200,.06), d=vec2(sin(a),cos(a)), e=b+d*len, r=q-b; vec2 w=q; w-=vec2(d.y,-d.x)*(k-1.5)*.05*dot(r,d)*dot(r,d);     // one bent finger, tip pressed hardest
+    h=smax(h,cap(w,b,e,.135,.098,.13,.235),.09); vec2 z=w-e; h=smax(h,.245*exp(-dot(z,z)*38.),.10); }
+  { vec2 b=vec2(-.16,-.24), e=vec2(-.70,.24-.08*curl), w=q; w.y+=.16*sat((b.x-q.x)*1.6)*sat((q.x-e.x)*2.); h=smax(h,cap(w,b,e,.17,.108,.15,.22),.09); vec2 z=w-e; h=smax(h,.225*exp(-dot(z,z)*34.),.10); }
+  return h*size*o*1.30*sat((3.4-far)*.8);
+}
+float bump(vec2 q,vec2 c,vec2 r){ q=(q-c)/r; return exp(-dot(q,q)); }
+float face(vec2 p,float o,float yaw,float open){
+  if(o<.01) return 0.; vec2 q=(p-vec2(0.,.015))/.40; float far=dot(q,q); if(far>3.4) return 0.; float x=q.x-yaw*.32*exp(-dot(q,q)*.8), y=q.y, ax=abs(x);
+  float e=1.-(q.x*q.x/.56+pow(y*(y>0.?.98:.90),2.)); float h=.30*exp(-pow(max(1.-e,0.),1.6)*1.15)+.17*pow(sat(e+.05),.55)*ss(-.05,.35,e);
+  h+=.055*bump(vec2(ax,y),vec2(.24,.30),vec2(.20,.085)); h-=.115*bump(vec2(ax,y),vec2(.265,.125),vec2(.165,.115)); h+=.068*bump(vec2(ax,y),vec2(.265,.115),vec2(.105,.070));   // brow, socket, closed lid
+  h+=.105*exp(-x*x/.0052)*ss(.34,.02,y)*ss(-.22,-.12,y)*(1.-.5*ss(-.05,.34,y)); h+=.085*bump(vec2(x,y),vec2(0.,-.135),vec2(.085,.070)); h+=.045*bump(vec2(ax,y),vec2(.095,-.165),vec2(.050,.045));   // nose
+  h+=.035*bump(vec2(ax,y),vec2(.36,-.09),vec2(.15,.14)); h-=.030*bump(vec2(ax,y),vec2(.36,-.36),vec2(.12,.16));
+  float my=y+.385, gap=.012+.085*open; h+=.060*bump(vec2(x,my),vec2(0.,gap+.032),vec2(.135,.036)); h+=.062*bump(vec2(x,my),vec2(0.,-gap-.042),vec2(.118,.046)); h-=(.045+.13*open)*bump(vec2(x,my),vec2(0.,0.),vec2(.135,.020+gap*.8));   // mouth
+  h+=.050*bump(vec2(x,y),vec2(0.,-.66),vec2(.16,.10)); h-=.025*bump(vec2(x,y),vec2(0.,-.535),vec2(.14,.045));
+  return h*.43*o*sat((3.4-far)*.7);
+}
+float push(float a,float b,float t){ return ss(a,a+.55,t)*(1.-ss(b-.5,b,t)); }
+float H(vec2 p){
+  float b=T/BAR, h=0.;
+  for(int i=0;i<5;i++){ float k=float(i), at=.35+k*.5, t=T-at*BAR; if(t<0.||t>1.5) continue; vec2 c=vec2((h1(k+2.)-.5)*.95,(h1(k+6.)-.5)*.6); float o=ss(0.,.16,t)*(1.-ss(.5,1.3,t)); vec2 d=p-c; h=max(h,.115*o*(.45*exp(-dot(d,d)*900.)+.55*exp(-length(d)*13.))); }     // a finger, testing
+  float a=push(6.4,14.2,T), a2=push(8.2,14.6,T); float slide=ss(10.2,13.6,T);
+  h=smax(h,hand(p,vec2(-.27-.03*slide,.02-.13*slide),.16+.08*sin(T*.9),.300,1.,a*(1.-.45*ss(12.4,14.,T)),slide),.03);
+  h=smax(h,hand(p,vec2(.29+.02*slide,-.02+.05*slide),-.20-.07*sin(T*.8+1.),.300,-1.,a2,.4*slide),.03);
+  float f=ss(14.2,16.8,T)*(1.-ss(22.9,23.6,T)); float yaw=.95*sin((T-16.6)*1.05)*ss(16.4,17.4,T)*(1.-ss(20.6,21.6,T)), op=ss(20.8,21.7,T)*(1.-ss(22.8,23.4,T))+.12*(.5+.5*sin(T*2.6));
+  h=smax(h,face(p,f,yaw,op),.02);
+  float g=push(16.2,22.9,T); h=smax(h,hand(p,vec2(-.50,-.17),.30,.215,1.,g,.35+.2*sin(T*1.3)),.03); h=smax(h,hand(p,vec2(.50,-.17),-.30,.215,-1.,g,.35+.2*sin(T*1.1+2.)),.03);
+  float w=T-23.3; if(w>0.) h+=.022*sin((length(p)-w*1.6)*40.)*exp(-pow((length(p)-w*1.6)*7.,2.));
+  return h;
+}
+vec3 design(vec2 uv){ vec2 p=stageP(uv); T=mod(u_time,24.6); Skin s=touch(p); vec3 c=lit(s,vec3(.95,.93,.90)*(1.-.10*ss(.05,.2,s.h)),lampAt(T,.70),.76); return film(c*1.25)*melt(uv,.13); }`);
+
+/* An eye set in the wall. e: place in the eye, 1 at its corner. o: how far open. g: where it looks. */
+const LIVE_EYE = `
+float lidUp(float x,float o){ return (.62*o-.06*(1.-o))*pow(max(1.-x*x,0.),.75)-.05; }
+float lidLow(float x,float o){ return -(.40*o+.10*(1.-o))*pow(max(1.-x*x,0.),.85)-.05; }
+/* The ball under the skin, its lids and the fold above them. */
+float eyeH(vec2 e,float o){ float r=dot(e,e); if(r>4.) return 0.; float h=.34*exp(-r*1.05)*sat((4.-r)*.6); float x=abs(e.x)<1.?1.-e.x*e.x:0.; float u=e.y-lidUp(e.x,o), l=e.y-lidLow(e.x,o);
+  h+=x*(.060*exp(-u*u*70.)*step(0.,u)+.045*exp(-l*l*90.)*step(l,0.)); float f=e.y-lidUp(e.x,1.)-.20; h-=.050*x*exp(-f*f*150.); float b=e.y-1.02+.20*e.x*e.x; h+=.055*exp(-b*b*22.)*exp(-e.x*e.x*.9); return h; }
+vec3 eyeball(vec2 e,float o,vec2 g,float id,float wide,vec3 hueA,vec3 hueB){
+  float z=sqrt(max(1.25-dot(e,e),0.)); vec3 n=normalize(vec3(e*.8,z)); float sh=.45+.55*max(dot(n,normalize(vec3(-.5,.55,.75))),0.);
+  vec3 c=vec3(.80,.76,.70); float red=pow(1.-abs(2.*nq(e*vec2(5.,9.)+id*7.)-1.),9.)*ss(.45,.95,length(e)); c=mix(c,vec3(.75,.22,.16),red*.5+.22*ss(.6,1.,abs(e.x))); c*=sh*.55;
+  vec2 d=(e-g)/vec2(1.-.25*abs(g.x),1.-.25*abs(g.y)); float r=length(d), a=atan(d.y,d.x), R=.385, k=r/R;
+  float fib=nq(vec2(a*9.+id,k*2.2))*.6+nq(vec2(a*23.,k*3.+id))*.4; fib=pow(fib,1.4)*1.5;
+  vec3 ir=mix(hueB,hueA,ss(.35,.95,k+.25*(fib-.5)))*(.35+1.15*fib); ir*=mix(1.,.18,ss(.80,1.,k)); ir*=.70+.75*ss(.3,-.35,dot(d,vec2(-.6,.8))/R);      // light pools on the far side of the iris
+  float pu=mix(.24,.50,wide); ir*=ss(pu-.03,pu+.06,k); c=mix(c,ir,ss(1.03,.95,k));
+  float u=lidUp(e.x,o)-e.y; c*=.25+.75*ss(0.,.26,u); c*=.6+.4*ss(0.,.10,e.y-lidLow(e.x,o));
+  vec2 s1=e-g*.45-vec2(-.13,.17), s2=e-g*.45-vec2(.12,-.13); c+=vec3(1.,.96,.88)*(1.5*exp(-dot(s1,s1)*330.)+.20*exp(-dot(s2,s2)*150.))*ss(.02,.09,u); return c;
+}
+/* 1 inside the opening, with a soft edge about w wide. */
+float gape(vec2 e,float o,float w){ if(abs(e.x)>=1.) return 0.; return ss(-w,w,lidUp(e.x,o)-e.y)*ss(-w,w,e.y-lidLow(e.x,o)); }
+`;
+
+/* Act 4. One eye, then many. They follow the spark. Then they notice you. */
+act('liveeyes', 'It Opens Its Eyes', 10, LIVE + LIVE_EYE + `
+const int EYES=14;
+vec3 eyeAt(int i){ return i==0?vec3(0.,.02,.205):i==1?vec3(-.26,-.31,.088):i==2?vec3(.44,.25,.105):i==3?vec3(-.45,.25,.098):i==4?vec3(.24,-.33,.092):i==5?vec3(-.52,-.10,.088):i==6?vec3(.52,-.13,.095):i==7?vec3(-.16,.36,.068):i==8?vec3(.18,.37,.066):i==9?vec3(-.33,.08,.056):i==10?vec3(.335,.055,.054):i==11?vec3(-.01,-.33,.058):i==12?vec3(.60,.07,.046):vec3(-.61,.09,.044); }
+float wakeAt(int i){ return i==0?12.:i==1?1.2:3.6+.6*float(i); }
+float opened(int i){
+  float t=T-wakeAt(i); if(t<0.) return 0.; float k=float(i); float o=i==0?ss(0.,1.6,t)*(1.-.75*exp(-pow((t-2.1)*7.,2.))):ss(0.,.34,t)*(1.-.9*exp(-pow((t-.62)*11.,2.)));
+  if(T<19.) { float f=fract(T*.23+h1(k*3.+1.)); o*=1.-exp(-pow((f-.5)*42.,2.)); }                     // each blinks when it likes
+  o*=1.-exp(-pow((T-21.0)*8.,2.)); o*=1.-exp(-pow((T-21.6)*8.,2.)); return o*(1.-ss(23.1,23.55,T));     // then all together, twice
+}
+vec2 spark(float t){ vec2 a=vec2(.50*sin(t*.95+.6),.30*sin(t*1.45+2.)); return mix(vec2(-.30+.05*sin(t*3.),-.12+.05*cos(t*2.)),a,ss(2.4,4.2,t)); }
+vec2 gaze(int i,vec3 e){ float k=float(i); vec2 f=spark(T-.07-.10*h1(k+5.))-e.xy; vec2 g=.36*f/(length(f)+.16); float you=ss(18.9,19.15,T+.25*h1(k)); return mix(g,vec2(.012*sin(T*9.+k),0.)-e.xy*.10,you); }
+float op[EYES]; float up[EYES];
+float H(vec2 p){ float h=0.; for(int i=0;i<EYES;i++){ if(up[i]<=0.) continue; vec3 e=eyeAt(i); vec2 d=(p-e.xy)/e.z; if(dot(d,d)>4.) continue; h=smax(h,eyeH(d,op[i])*e.z*up[i],.03); } return h; }
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,24.8); TOP=.09; STILL=true; for(int i=0;i<EYES;i++){ float t=T-wakeAt(i)+1.1; up[i]=ss(0.,1.,t)*(1.-ss(23.4,24.,T)); vec3 e=eyeAt(i); vec2 d=p-e.xy; if(dot(d,d)>pow(e.z*2.1+.12,2.)) up[i]=0.; op[i]=0.; if(up[i]>0.){ op[i]=opened(i); STILL=false; } } Skin s=touch(p); float dim=1.-.45*ss(1.,4.,T)*(1.-ss(18.6,19.4,T)); vec3 c=lit(s,vec3(.95,.93,.90),lampAt(T,.62),.76*dim);
+  vec2 f=spark(T); float live=ss(.3,1.2,T)*(1.-ss(18.2,18.8,T)); vec3 d=vec3(f,.10)-vec3(s.q,s.h); float r=dot(d,d); c+=vec3(1.,.62,.26)*live*.035*max(dot(s.n,d)/sqrt(r),0.)/(.012+r)*s.ao;
+  for(int i=0;i<EYES;i++){ vec3 e=eyeAt(i); vec2 q=(s.q-e.xy)/e.z; if(abs(q.x)>1.||abs(q.y)>1.) continue; float o=op[i]; if(o<.02) continue; float m=gape(q,o,.012/e.z*.10+.012); if(m<=0.) continue;
+    float k=float(i); int n=i%5; vec3 A=n==0?vec3(.95,.42,.05):n==1?vec3(.10,.50,.55):n==2?vec3(.25,.55,.14):n==3?vec3(.16,.32,.80):vec3(.50,.25,.75), B=n==0?vec3(1.,.75,.20):n==1?vec3(.45,.95,.80):n==2?vec3(.80,.85,.25):n==3?vec3(.55,.80,1.):vec3(.95,.60,.90);
+    vec3 b=eyeball(q,o,gaze(i,e),k,ss(18.9,19.6,T),A,B); vec2 hl=q-gaze(i,e)*.45-(f-e.xy)*.25; b+=vec3(1.,.65,.3)*live*.9*exp(-dot(hl,hl)*900.); c=mix(c,b*(.72+.28*dim),m); }
+  float g=length(p-f); c+=vec3(1.,.70,.36)*live*(.00010/(g*g+.00005)+.0022/(g+.03));
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+/* Act 5. Roots run under the plaster, and it flowers. */
+act('livebloom', 'It Blooms', 12, LIVE + `
+const int STEMS=5;
+vec4 stem(int i){ return i==0?vec4(-.44,.060,5.2,.3):i==1?vec4(.40,.055,5.8,2.):i==2?vec4(-.02,.050,6.3,4.):i==3?vec4(-.24,.060,4.7,1.2):vec4(.215,.065,5.1,5.); }
+float tip(int i){ float k=float(i); return -.60+max(T-1.6-k*.55,0.)*(.105-.007*k)*1.05; }
+float reach(int i){ return i==0?.27:i==1?.23:i==2?.36:i==3?.10:.04; }
+float sway(float y){ return .012*ss(-.5,.4,y)*sin(T*1.3+y*3.)+.034*ss(-.5,.4,y)*(sin(T*1.05-y*1.6)+.45*sin(T*2.3-y*3.))*ss(15.,19.,T); }
+float sx(int i,float y){ vec4 s=stem(i); return s.x+s.y*sin(y*s.z+s.w)+sway(y); }
+float gr[STEMS];
+float H(vec2 p){
+  float h=0., sw=sway(p.y), low=ss(-.24,-.42,p.y); for(int i=0;i<STEMS;i++){ vec4 v=stem(i); if(abs(p.x-v.x)>(low>0.?.26:.13)) continue; float k=float(i), g=gr[i], x=v.x+v.y*sin(p.y*v.z+v.w)+sw, d=abs(p.x-x); if(p.y<g+.03) h=smax(h,.020*exp(-d*d*2600.)*ss(g+.03,g-.10,p.y)*ss(.2,1.4,T),.01);
+    if(low>0.) for(int j=-1;j<2;j+=2){ float w=x+float(j)*(.02+.30*max(-p.y-.26,0.)+.02*sin(p.y*30.+k)), r=p.x-w; h=smax(h,.015*exp(-r*r*3400.)*low*ss(.3+.2*k,2.4+.2*k,T),.01); } }
+  return h;
+}
+/* One leaf, hinged at 0 and pointing along x. a is how much of it covers here. */
+vec4 leaf(vec2 q,float g,float k,float flush,vec2 L){
+  if(g<.02) return vec4(0.); q/=g; if(q.x<0.||q.x>1.||abs(q.y)>.5) return vec4(0.); float w=.30*pow(sin(3.1416*pow(q.x,.72)),.9)*(1.+.06*sin(q.x*40.)); float e=w-abs(q.y); if(e<0.) return vec4(0.);
+  float v=abs(q.y)/max(w,.01), rib=exp(-q.y*q.y*2600.), side=pow(.5+.5*cos((q.x-abs(q.y)*.9)*46.),6.)*(1.-v);
+  vec3 c=mix(vec3(.055,.17,.05),vec3(.20,.34,.09),h1(k)); c=mix(c,vec3(.42,.46,.14),ss(.55,1.,q.x)*.30+.25*rib); c=mix(vec3(.86,.84,.79),c,flush);
+  float vn=cos((q.x-abs(q.y)*.9)*46.)*(1.-v)*.22; vec3 n=normalize(vec3((q.x-.35)*.9+vn,sign(q.y)*(v*1.25-.62)-vn*sign(q.y)*.4,1.)); float l=max(dot(n,normalize(vec3(L,.95))),0.); float sheen=pow(max(dot(n,normalize(vec3(L,2.2))),0.),40.);
+  return vec4((c*(.16+1.05*l*l)+vec3(.55,.60,.55)*sheen*.10*flush)*(1.-.18*side)*.80,ss(0.,.022,e));
+}
+vec4 flower(vec2 q,float R,float o,float k,float flush){
+  float r=length(q)/R; if(r>1.1||o<.02) return vec4(0.); float a=atan(q.y,q.x)+k; vec4 z=vec4(0.); int m=int(mod(k,3.));
+  vec3 A=m==0?vec3(.95,.07,.20):m==1?vec3(1.,.36,.05):vec3(.38,.16,.95), B=m==0?vec3(1.,.50,.52):m==1?vec3(1.,.78,.28):vec3(.66,.62,1.);
+  for(int i=0;i<3;i++){ float j=float(i), n=6.+j, sz=(1.-.27*j)*ss(.12*j,.55+.2*j,o), an=a+j*.5; float u=fract(an*n/6.2832)-.5, edge=sz*(1.-.32*pow(abs(u)*2.,2.4)-.05*exp(-u*u*160.)); float e=edge-r; if(e<0.) continue;
+    float t=r/max(sz,.01); vec3 c=mix(A,B,ss(.25,1.,t)*.8); c*=.55+.45*ss(0.,.55,t); c*=1.-.45*ss(.36,.5,abs(u))-.12*pow(.5+.5*cos(u*50.),3.); vec2 dir=q/(length(q)+1e-4); vec3 pn=normalize(vec3(dir*(t-.62)*1.1+vec2(-dir.y,dir.x)*u*1.5,1.)); float pl=max(dot(pn,normalize(vec3(-.72,.62,.95))),0.); c*=.25+1.25*pl*pl; c=mix(vec3(.84,.82,.77)*(.6+.4*t),c,flush);
+    float al=ss(0.,.03,e); z.rgb=mix(z.rgb*(1.-.45*ss(.16,.0,-e+.0)),c,al); z.a=max(z.a,al); }
+  float c0=ss(.21,.15,r)*ss(.5,.9,o); float dots=.45+.95*pow(nq(q/R*24.),1.5)+.25*ss(.2,0.,r); z.rgb=mix(z.rgb,mix(vec3(.8),vec3(1.,.68,.12),flush)*dots,c0); z.rgb*=.62; return z;
+}
+vec4 over(vec4 a,vec4 b){ return vec4(mix(a.rgb,b.rgb,b.a),a.a+b.a*(1.-a.a)); }
+vec4 garden(vec2 p){
+  vec4 c=vec4(0.); float flush=ss(5.,11.,T), gap=.088;
+  for(int i=0;i<STEMS;i++){ float k=float(i), g=min(tip(i),reach(i)), x=sx(i,p.y); if(abs(p.x-x)>.26) continue;
+    float w=.0065*ss(g+.004,g-.25,p.y)+.0022, d=abs(p.x-x)-w; if(p.y<g&&d<.004) c=over(c,vec4(mix(vec3(.75,.73,.68),vec3(.16,.30,.09),flush)*.55*(.6+.6*ss(-w,w,x-p.x)),ss(.003,0.,d)));
+    float n=floor((p.y+.55)/gap); for(int j=-2;j<2;j++){ float m=n+float(j), y=-.55+m*gap; if(y>g||y<-.46) continue; float age=(g-y)*8.5; age=max(age,(T-1.6-k*.55)*.9-(y+.60)*8.); float sz=(.13+.05*h1(m+k*7.))*ss(0.,2.6,age); float sd=mod(m,2.)*2.-1.; if((p.x-x)*sd<-.05) continue; vec2 q=p-vec2(sx(i,y),y); if(dot(q,q)>sz*sz*1.25) continue; q.x*=sd; float an=.62+.25*sin(m*2.+k)+(.10+.10*ss(15.,19.,T))*sin(T*1.7+m+k)-.5*(1.-ss(0.,2.,age)); vec2 L=vec2(-.72*sd,.62); q=vec2(cos(an)*q.x+sin(an)*q.y,-sin(an)*q.x+cos(an)*q.y); L=vec2(cos(an)*L.x+sin(an)*L.y,-sin(an)*L.x+cos(an)*L.y); q.y+=.55*q.x*q.x*2.; c=over(c,leaf(q,sz,m+k*9.,flush*ss(.4,2.4,age),L)); } }
+  for(int i=0;i<11;i++){ float k=float(i); vec2 at; float t0, R; if(i<STEMS){ at=vec2(sx(i,reach(i)),reach(i)); t0=8.2+k*.75; R=i==2?.150:.120+.012*mod(k,2.); } else { float y=-.40+.115*(k-5.), sd=mod(k,2.)*2.-1.; int st=int(mod(k*3.,5.)); y=min(y,reach(st)-.14); at=vec2(sx(st,y)+sd*.085,y+.045); t0=11.4+(k-5.)*.7; R=.070+.02*h1(k); }
+    float o=ss(0.,2.6,T-t0); if(o<=0.) continue; vec2 q=p-at; if(dot(q,q)>R*R*1.3) continue; o*=1.+.04*sin(T*2.+k)+.07*lub(T)*ss(15.,18.,T); c=over(c,flower(q,R*(.55+.45*o),o,k+.3,ss(.3,2.2,T-t0))); }
+  return c;
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,31.4); TOP=.05; for(int i=0;i<STEMS;i++) gr[i]=min(tip(i)+.16,reach(i)); vec3 l=lampAt(T,.70), c=vec3(0.); vec4 g=garden(p);
+  if(g.a<.995){ Skin s=touch(p); vec3 al=vec3(.95,.93,.90); float moss=ss(.10,-.45,p.y+.30*(nq(p*5.)-.5)-ss(6.,20.,T)*.34)*ss(4.,12.,T); al=mix(al,vec3(.34,.44,.20)*(.6+.8*nq(p*60.)),moss*.55*ss(.35,.7,nq(p*13.)+moss*.35));
+  c=lit(s,al,l,.76); vec4 sh=garden(s.q+vec2(-.016,.014)); c*=1.-.62*sh.a*vec3(.85,.80,.65); } float key=.55+.75/(1.+2.2*dot(p-l.xy,p-l.xy)); c=mix(c,g.rgb*key,g.a);
+  for(int i=0;i<2;i++){ float k=float(i)+1.; vec2 q=p*(4.5+3.*k)+vec2(sin(T*.4+k)*.5,-T*.22*k), h=floor(q), f=fract(q)-.5-.6*(vec2(hc(h),hc(h+7.))-.5); c+=vec3(1.,.86,.45)*.0011/(dot(f,f)+.0009)*step(.55,hc(h+3.))*pow(.5+.5*sin(T*1.6+hc(h)*40.),2.)*ss(14.,20.,T)*.7; }
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+/* A butterfly seen from above. q: 1 is a wing's length. open: 1 flat, 0 shut. */
+const LIVE_WING = `
+vec4 wings(vec2 q,float open,float id,float white){
+  float sd=sign(q.x), x=abs(q.x)/max(open,.10); vec2 w=vec2(x,q.y); if(x>1.05||abs(q.y)>.95) return vec4(0.);
+  vec2 r0=w-vec2(.02,.03); float an=atan(r0.y,r0.x), r=length(r0);                         // outline as a distance from the root, by direction
+  float f=(an>-.35&&an<1.55?1.04*pow(max(cos((an-.60)*1.22),0.),.95)*(1.+.05*sin(an*9.+1.)):0.)-r, h=(an<.30&&an>-1.65?.76*pow(max(cos((an+.78)*1.12),0.),.62)*(1.+.045*sin(an*21.)):0.)-r;
+  float e=max(f,h); vec4 c=vec4(0.); int m=int(id*4.);
+  if(e>0.){ float vein=pow(.5+.5*cos(an*19.),16.)*ss(.05,.3,r); float rim=ss(.20,.10,e)+.55*exp(-pow((f-h)*22.,2.))*step(0.,min(f,h)); rim=max(sat(rim),f>h?ss(.70,.86,r):0.);
+    vec3 A=m==0?vec3(.03,.28,1.):m==1?vec3(1.,.34,.02):m==2?vec3(.95,.10,.42):vec3(.10,.75,.48), B=m==0?vec3(.35,.95,1.):m==1?vec3(1.,.78,.16):m==2?vec3(1.,.62,.72):vec3(.80,1.,.45);
+    vec3 k=mix(B,A,ss(.05,.62,r))*(1.-.65*vein); k=mix(k,vec3(.02,.015,.02),rim); vec2 g=vec2(an*7.,0.); k+=vec3(.9)*rim*ss(.20,.08,length(vec2(fract(g.x)-.5,(e-.075)*8.)))*.9;
+    k=mix(k,vec3(.86,.84,.80)*(1.-.22*vein-.18*rim),white); float light=(.50+.60*open)*(sd<0.?mix(1.12,1.,open):mix(.55,1.,open)); c=vec4(k*light*.60,ss(0.,.045,e)); }
+  float body=1.-length((q-vec2(0.,.02))/vec2(.055,.40)); { float ay=q.y-.36, ax=abs(q.x)-.03-.16*sat(ay*3.); float ant=ss(.022,.008,abs(ax))*step(0.,ay)*ss(.36,.33,ay); if(ant>c.a) c=vec4(mix(vec3(.05,.035,.03),vec3(.6),white),ant); } if(body>0.) c=vec4(mix(vec3(.05,.035,.03),vec3(.6),white)*(.5+.5*body),max(c.a,ss(0.,.3,body))); return c;
+}
+`;
+
+/* Act 6. The flowers were never flowers. */
+act('livewings', 'It Takes Flight', 10, LIVE + LIVE_WING + `
+float go(vec2 at){ return 7.6+length(at-vec2(0.,-.05))*5.2+1.3*hc(at*37.); }              // when each one leaves
+float H(vec2 p){ float r=length(p-vec2(0.,-.05)), w=T-6.6; return w>0.?.016*sin((r-w*.34)*26.)*exp(-pow((r-w*.34)*5.,2.))*ss(8.,4.,w):0.; }
+vec4 over(vec4 a,vec4 b){ return vec4(mix(a.rgb,b.rgb,b.a),a.a+b.a*(1.-a.a)); }
+/* Resting on the wall, shoulder to shoulder, until each one's moment. */
+vec4 resting(vec2 p){
+  vec4 c=vec4(0.); float N=6.6; vec2 q=p*N; vec2 g=floor(q);
+  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 n=g+vec2(x,y); vec2 at=(n+.5+.42*(vec2(hc(n),hc(n+7.))-.5))/N; float k=hc(n+3.), t=T-go(at); if(t>.62) continue;
+    float land=ss(0.,1.,(T-k*3.2)*1.4); float lift=max(t,0.); float sz=(.098+.025*k)*(1.+lift*2.2)*land; vec2 d=p-at-vec2((k-.5)*.35,.22)*lift*lift*2.; d=rot((k-.5)*2.6)*d/max(sz,.01); if(dot(d,d)>2.) continue;
+    float rip=exp(-pow((T-5.2-length(at)*1.6)*2.2,2.)); float beat=t>-1.1?.55+.45*cos((T+k*3.)*17.):.84+.16*cos(T*1.4+k*30.)-.62*rip-.30*pow(.5+.5*sin(T*.9+k*50.),12.);
+    vec4 w=wings(d,sat(beat),hc(n+11.),0.); w.a*=1.-ss(.30,.60,t); c=over(c,w); }
+  return c;
+}
+/* The flock in the air: three depths, turning together. */
+vec4 flock(vec2 p,float dpt,float amt,float white){
+  float turn=T*.16*(1.+dpt*.3); vec2 q=rot(turn)*(p-vec2(0.,-.02)); q=q*(3.1+1.7*dpt)+vec2(T*(.55-.1*dpt),.4*sin(T*.5+dpt*2.))+dpt*9.; vec2 g=floor(q); vec4 c=vec4(0.);
+  for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){ vec2 n=g+vec2(x,y); float k=hc(n+dpt*3.); if(k>amt) continue; float j=hc(n+5.); vec2 d=q-n-.5-.5*vec2(sin(T*1.1+j*30.),cos(T*1.4+j*50.))*.7; float an=-turn+(j-.5)*1.6+.5*sin(T*1.2+j*9.); d=rot(-1.3+an+turn)*d/(.42+.18*hc(n+8.)); if(dot(d,d)>1.9) continue;
+    float beat=.52+.48*cos(T*(13.+5.*j)+j*40.); c=over(c,wings(d,beat,hc(n+11.),white)); }
+  return c;
+}
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,24.8); TOP=.03; Skin s=touch(p); vec3 l=lampAt(T,.70); vec3 c=lit(s,vec3(.95,.93,.90),l,.76); float key=.55+.75/(1.+2.2*dot(p-l.xy,p-l.xy));
+  if(T<13.5){ vec4 sh=resting(s.q+vec2(-.012,.011)*(1.+3.*ss(7.6,9.,T))); c*=1.-.55*sh.a; }
+  float air=ss(8.2,11.8,T)*(1.-ss(18.8,22.6,T))*.62, white=ss(17.6,20.6,T);
+  if(air>0.) for(int i=0;i<2;i++){ float d=float(i); vec4 sh=flock(s.q+vec2(-.05,.045)*(1.7-d*.8),d,air,0.); c*=1.-.42*sh.a; }
+  if(T<13.5){ vec4 r=resting(p); c=mix(c,r.rgb*key,r.a); }
+  if(air>0.) for(int i=2;i>=0;i--){ vec4 f=flock(p,float(i),air,white); c=mix(c,f.rgb*key*(1.15-.14*float(i)),f.a); }
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+/* Act 7. One last look, and it goes back to being a wall. */
+act('livesleep', 'It Sleeps', 7, LIVE + LIVE_EYE + LIVE_WING + `
+float OP;
+float lids(){ float o=ss(1.6,3.4,T)*.86; o*=1.-exp(-pow((T-5.3)*7.,2.)); o*=1.-.96*ss(7.7,7.95,T)*(1.-ss(8.35,8.7,T)); return o*(1.-.45*ss(9.2,10.4,T))*(1.-ss(11.2,12.8,T)); }     // opens, blinks, winks, closes
+float H(vec2 p){ float br=.5-.5*cos(6.2832*T/4.8), h=exp(-dot(p*vec2(1.3,1.5),p*vec2(1.3,1.5))*2.4)*.050*br*(1.-ss(13.,15.8,T)); float u=ss(.4,2.,T)*(1.-ss(12.6,14.6,T)); if(u>0.) h+=eyeH((p-vec2(0.,.0))/.23,OP)*.23*u; return h; }
+vec2 friend(){ float t=T-8.0; vec2 a=mix(vec2(.75,.42),vec2(.315,.13),ss(2.6,4.6,T))+vec2(.02*sin(T*5.),.03*sin(T*3.7))*(1.-ss(4.,4.6,T)); return t<0.?a:a+vec2(.05*sin(t*6.)+.10*t*t,.18*t+.05*t*t); }
+vec3 design(vec2 uv){
+  vec2 p=stageP(uv); T=mod(u_time,16.8); TOP=.16; OP=lids(); Skin s=touch(p); float lamp=1.-ss(13.0,15.9,T); vec3 l=lampAt(T,.70); vec3 c=lit(s,vec3(.95,.93,.90),l,.76)*lamp;
+  vec2 f=friend(), q=s.q/.23; if(OP>.02&&abs(q.x)<1.&&abs(q.y)<1.){ vec2 look=f/(length(f)+.2)*.40; look=mix(look,vec2(.01*sin(T*7.),-.02),ss(6.3,6.6,T)*(1.-ss(8.0,8.2,T))+ss(9.6,10.,T)); vec3 b=eyeball(q,OP,look,0.,ss(6.4,7.,T)*.9,vec3(.95,.42,.05),vec3(1.,.75,.20)); c=mix(c,b*lamp,gape(q,OP,.014)); }
+  float beat=T<4.6||T>8.?.52+.48*cos(T*24.):.60+.38*cos(T*2.6); vec2 d=rot(-.5+.25*sin(T*.8))*(p-f)/.085, d2=rot(-.5+.25*sin(T*.8))*(p-f+vec2(-.012,.012)*(T<4.6||T>8.?3.:1.))/.085; vec4 sh=wings(d2,beat,.1,0.); c*=1.-.5*sh.a; vec4 w=wings(d,beat,.1,0.); c=mix(c,w.rgb*1.05*lamp,w.a);
+  return film(c*1.25)*melt(uv,.13);
+}`);
+
+const LIVING = [
+  { key: 'livebreath', name: 'It breathes', bars: 10, from: 0, fade: 0 },
+  { key: 'liveunder', name: 'Something moves', bars: 10, from: 0, fade: 1.6 },
+  { key: 'livereach', name: 'It reaches out', bars: 10, from: 0, fade: 1.2 },
+  { key: 'liveeyes', name: 'It opens its eyes', bars: 10, from: 0, fade: 0.4 },
+  { key: 'livebloom', name: 'It blooms', bars: 12, from: 0, fade: 0.6 },
+  { key: 'livewings', name: 'It takes flight', bars: 10, from: 0, fade: 2.4 },
+  { key: 'livesleep', name: 'It sleeps', bars: 7, from: 0, fade: 0.6 }
+];
+/* Every show there is. A show that is playing names its own by number, and none means the first. */
+const SHOWS = [
+  { name: 'The wall breaks open', acts: SHOW },
+  { name: 'The wall comes alive', acts: LIVING }
+];
+const showSet = h => (SHOWS[(h && h.set) || 0] || SHOWS[0]).acts;
+{ let b = 0; for (const a of LIVING) { a.at = b * 2.4; a.len = a.bars * 2.4; b += a.bars; } LIVING.total = b * 2.4; }
+
 /* ============================ 5. PROJECT, UNDO, SCENES ============================ */
 const STORE_KEY = 'um361x_studio_state_v3', STORE_V2 = 'um361x_studio_state_v2';
 const MAX_MASK_PTS = 32;
@@ -1869,15 +2169,15 @@ function videoPos(v, t) {
 
 /* The white wall show, worked out from the clock alone, so both windows play it in step without messages.
    show: { start, paused, at, loop, on }. on is the surface it plays on, or null for the whole picture. */
-const showTime = (h, t) => { const T = h.paused ? h.at : t - h.start; return h.loop ? mod(T, SHOW.total) : T; };
-const showAct = T => { let i = SHOW.length - 1; while (i > 0 && T < SHOW[i].at) i--; return i; };
+const showTime = (h, t) => { const T = h.paused ? h.at : t - h.start; return h.loop ? mod(T, showSet(h).total) : T; };
+const showAct = (T, acts) => { let i = acts.length - 1; while (i > 0 && T < acts[i].at) i--; return i; };
 function showPicture(pic, t) {
-  const h = pic.show, T = showTime(h, t), masks = pic.layers.filter(l => l.type === 'mask' && l.visible);
-  if (T < 0 || T >= SHOW.total) return { black: true, layers: [], fade: null };
-  const i = showAct(T), a = SHOW[i], on = h.on || {};
+  const h = pic.show, acts = showSet(h), T = showTime(h, t), masks = pic.layers.filter(l => l.type === 'mask' && l.visible);
+  if (T < 0 || T >= acts.total) return { black: true, layers: [], fade: null };
+  const i = showAct(T, acts), a = acts[i], on = h.on || {};
   const layer = (b, id) => ({ id, type: 'quad', visible: true, solo: false, points: on.points || rect(0, 0, 1, 1), warp: on.warp || 'quad', mesh: on.mesh || null, source: 'shader', preset: b.key, glsl: null, color: '#ffffff', color2: '#ffb066', color3: '#4cc3ff', speed: 1, scale: 1, opacity: 1, react: 0, clock: { t, p: T - b.at + b.from * 2.4 }, cal: on.cal || { black: 0, gamma: 1, bright: 1 } });
   const fading = i > 0 && a.fade > 0 && T - a.at < a.fade;
-  return { black: false, layers: [layer(a, 'show'), ...masks], fade: fading ? { id: 'show' + i, start: t - (T - a.at), dur: a.fade, from: { black: false, layers: [layer(SHOW[i - 1], 'show'), ...masks] } } : null };
+  return { black: false, layers: [layer(a, 'show'), ...masks], fade: fading ? { id: 'show' + i, start: t - (T - a.at), dur: a.fade, from: { black: false, layers: [layer(acts[i - 1], 'show'), ...masks] } } : null };
 }
 
 /* ============================ 6. WEBGL2 RENDERER (same code in both windows) ============================ */
@@ -2445,11 +2745,11 @@ const audio = {
   }
 };
 
-/* ============================ 8b. THE WHITE WALL SHOW: MUSIC ============================
-   The whole soundtrack is played by this one function, so there is no sound file to load or lose.
+/* ============================ 8b. THE WALL SHOWS: MUSIC ============================
+   Both soundtracks are played by this one function, so there is no sound file to load or lose.
    It uses nothing from outside itself, because it runs in a worker. Bars and beats match the acts. */
-function* renderScore(sr) {
-  const BEAT = 0.6, BAR = 2.4, LEN = Math.ceil(sr * (76 * BAR + 3)), TAU = Math.PI * 2;
+function* renderScore(sr, set = 0) {
+  const BEAT = 0.6, BAR = 2.4, LEN = Math.ceil(sr * ((set ? 69 : 76) * BAR + 3)), TAU = Math.PI * 2;
   const L = new Float32Array(LEN), R = new Float32Array(LEN), S = new Float32Array(LEN);   // left, right, and what goes to the room
   let seed = 7; const rnd = () => { seed = (seed * 48271) % 2147483647; return seed / 2147483647; };
   const hz = m => 440 * Math.pow(2, (m - 69) / 12), bar = b => b * BAR;
@@ -2495,6 +2795,7 @@ function* renderScore(sr) {
   const pad = (b, bars, notes, g, o = {}) => notes.forEach((m, i) => note(bar(b), bars * BAR, hz(m), o.wave || SAW, g, { voices: 3, spread: .0045, a: o.a || 1.1, r: 1.6, cut: o.cut || 500, cut2: o.cut2 || o.cut || 900, pan: (i / Math.max(1, notes.length - 1) - .5) * .9, send: .55, duck: o.duck || 0 }));
   const DM = [50, 57, 60, 64, 65], BB = [46, 53, 57, 62, 65], F = [41, 53, 57, 60, 67], C = [48, 55, 60, 62, 64], GM = [43, 55, 58, 62, 65], A = [45, 52, 57, 61, 64];
 
+  function* breaking() {
   /* 1. First light: a held breath, and single notes as the light looks around. */
   note(0, bar(8), hz(26), SINE, .20, { a: 5, r: 2, send: .1 }); note(0, bar(8), hz(38), WARM, .10, { a: 6, r: 2, voices: 3, cut: 180, cut2: 420, send: .5 });
   bell(.5 * BAR, 86, .20, { decay: 1.2, send: .9 }); bell(.5 * BAR + .08, 93, .08, { decay: 1.1, send: .9 });
@@ -2576,6 +2877,86 @@ function* renderScore(sr) {
   [[71, 77], [71.5, 74], [72, 76], [72.5, 72], [73, 74], [73.5, 67], [74, 69], [74.5, 72], [75, 77]].forEach(([b, m], i) => bell(bar(b), m, .15, { ratio: 2, decay: 1.5, send: .85, pan: Math.sin(i * 1.7) * .4 }));
   bell(bar(75.42), 86, .16, { decay: 1.3, send: 1 }); bell(bar(75.42) + .06, 93, .07, { decay: 1.2, send: 1 });
   yield .95;
+  }
+
+  /* The living wall. Its sounds are the wall's own first, a breath, a heart, plaster under strain, and the music grows out of them. */
+  function* living() {
+    const D = [38, 50, 57, 62, 66, 69], G = [43, 55, 59, 62, 67, 71], BM = [47, 54, 59, 62, 66, 71], AA = [45, 57, 61, 64, 69, 73], DMI = [38, 50, 57, 62, 65, 69];
+    const heart = (t, g) => { thump(t, g, 82, 38, 9, .25); thump(t + .26, g * .62, 74, 36, 11, .25); };
+    const inhale = (t, d, g) => air(t, d, g, 260, 900, { lo2: 700, hi2: 3200, a: d * .7, r: .35, send: .5 }), exhale = (t, d, g) => air(t, d, g, 420, 2400, { lo2: 120, hi2: 500, a: d * .18, r: d * .5, send: .6 });
+    const strain = (t, d, g, m, up = 1.25, pan = 0) => { note(t, d, hz(m), REED, g, { a: d * .4, r: .25, bend: up, vib: .02, vibHz: 7, cut: 420, cut2: 1100, pan, send: .6 }); for (let k = 0; k < d * 16; k++) air(t + rnd() * d, .018, g * (.8 + rnd()), 500, 3500, { decay: 90, pan: pan + rnd() * .5 - .25, send: .4 }); };   // skin over a drum, creaking
+    const flutter = (t, d, g, hzs = 15, pan = 0) => { for (let k = 0; k < d * hzs; k++) { const u = k / (d * hzs); air(t + k / hzs, .03, g * Math.sin(Math.PI * Math.min(1, u * 1.1 + .05)), 500, 2600, { decay: 40, pan: pan + rnd() * .4 - .2, send: .3 }); } };
+    const pluck = (t, m, g, pan = 0) => { bell(t, m, g, { pan, ratio: 1, bright: 1.9, decay: 9, send: .45 }); air(t, .02, g * .5, 1200, 5000, { decay: 90, pan, send: .3 }); };
+
+    /* 1. It breathes. Nothing for a while, then air. */
+    note(.6, bar(10), hz(26), SINE, .15, { a: 7, r: 2.5, send: .15 }); air(0, bar(10), .012, 200, 900, { a: 2, r: 1, send: .3 });
+    for (let k = 1; k < 5; k++) { const t = bar(k * 2), g = [0, .05, .12, .17, .20][k]; inhale(t, 2.1, g); exhale(t + 2.25, 2.0, g * 1.15); if (k > 1) strain(t + .5, 1.6, .012 * k, 33 + k, 1.12); }
+    for (let k = 0; k < 9; k++) heart(bar(6) + k * 1.2 - .02, .22 + k * .055);
+    pad(5, 5, [38, 45, 50, 57], .030, { cut: 160, cut2: 620, a: 6 }); [[7, 74], [7.5, 77], [8.5, 72], [9.25, 69]].forEach(([b, m], i) => bell(bar(b), m, .06, { ratio: 2, decay: 1.2, send: 1, pan: i % 2 ? .4 : -.4 }));
+    yield .1;
+
+    /* 2. Something moves: it is heard going round. */
+    for (let k = 0; k < 18; k++) heart(bar(10) + k * 1.2, .42 - k * .012);
+    for (let k = 0; k < 150; k++) { const s = .4 + k * .155, x = Math.cos(3.5 - .86 * s), g = Math.min(1, s / 3); air(bar(10) + s, .16, .10 * g, 260, 1500, { decay: 9, pan: x * .85, send: .35 }); for (let j = 0; j < 2; j++) bell(bar(10) + s + rnd() * .15, 52 + rnd() * 26, .020 * g, { pan: x * .85, ratio: 1.41, bright: 3, decay: 34, send: .3 }); }
+    [[10, DM], [12, BB], [14, GM], [16, A], [18, DM]].forEach(([b, c], i) => { pad(b, 2, c.slice(0, 4), .026 + i * .004, { cut: 240 + i * 90, cut2: 420 + i * 150, a: .9 }); for (let k = 0; k < 16; k++) if (i || k > 7) note(bar(b) + k * BEAT / 2, .16, hz(c[0] + (k % 8 === 6 ? 12 : k % 8 === 3 ? 7 : 0)), WARM, .085 + i * .012, { a: .006, r: .08, cut: 420, cut2: 200, send: .2 }); });
+    note(bar(16.6), bar(3.2), hz(74), SINE, .035, { a: 4, r: 1, vib: .005, send: 1 }); note(bar(16.8), bar(3), hz(81), SINE, .022, { a: 4, r: 1, vib: .006, vibHz: 4, send: 1 });
+    air(bar(18.6), bar(1.4), .16, 200, 900, { lo2: 900, hi2: 5000, rise: 2.4, send: .5 });
+    yield .25;
+
+    /* 3. It reaches out. */
+    const R0 = bar(20);
+    for (let k = 0; k < 5; k++) { const t = R0 + (.35 + k * .5) * BAR; thump(t, .34, 150, 60, 12, .5); strain(t, .5, .05, 45 + k * 2, 1.35, (h => (h - .5) * 1.4)([.42, .70, .55, .30, .62][k])); }
+    boom(R0 + 6.45, .5); strain(R0 + 6.4, 2.4, .07, 40, 1.35, -.5); boom(R0 + 8.25, .5); strain(R0 + 8.2, 2.4, .07, 43, 1.3, .5);
+    for (let k = 0; k < 60; k++) air(R0 + 10.2 + k * .056, .05, .05 + rnd() * .05, 700 + k * 10, 2600, { decay: 30, pan: -.45, send: .4 });
+    pad(20, 3, [38, 45, 50], .030, { cut: 200, cut2: 420 }); pad(23, 3, [34, 46, 53, 58], .034, { cut: 300, cut2: 700, a: 2 });
+    note(R0 + 13.6, 9.4, hz(26), SAW, .085, { voices: 3, spread: .015, a: 3, r: .15, cut: 120, cut2: 520, send: .4 });
+    [[50, 57], [51, 58], [53, 60], [56, 63]].forEach(([a, b], i) => { for (const m of [a, b]) note(R0 + 14.2 + i * .7, 8.9 - i * .7, hz(m), REED, .026, { voices: 3, spread: .010, a: 2.6, r: .12, vib: .006, vibHz: 4.4, cut: 500, cut2: 1500, pan: i * .5 - .75, send: .9 }); });
+    for (let k = 0; k < 8; k++) heart(R0 + 14.4 + k * 1.2, .40 + k * .03);
+    inhale(R0 + 19.2, 1.6, .28); [62, 65, 69, 74].forEach((m, i) => note(R0 + 20.8, 2.0, hz(m), REED, .050, { voices: 4, spread: .010, a: .7, r: .5, bend: .94, vib: .012, cut: 900, cut2: 1900, pan: i * .5 - .75, send: 1 })); exhale(R0 + 20.9, 2.0, .34);
+    boom(R0 + 23.3, .75); note(R0 + 23.3, .5, hz(62), REED, .10, { bend: .35, a: .004, r: .2, cut: 1800, send: .8 });
+    yield .4;
+
+    /* 4. It opens its eyes: curious, light on its feet. Then it stops, because it has seen you. */
+    const E0 = bar(30), tune = [62, 65, 69, 72, 74, 77, 76, 72, 69, 74, 77, 81, 84, 86];
+    pluck(E0 + 1.2, 74, .24, -.35); pluck(E0 + 1.82, 69, .16, -.35);
+    for (let i = 2; i < 14; i++) { const p = [.65, -.65, .35, -.75, .75, -.25, .25, -.5, .5, 0, .85, -.85][i - 2]; pluck(E0 + 3.6 + .6 * i, tune[i], .20, p); pluck(E0 + 3.6 + .6 * i + .34, tune[i] - 5, .08, p); }
+    for (let k = 0; k < 26; k++) { const t = E0 + 3.6 + k * BEAT, c = [DM, GM, A, DM, BB, F, A][Math.floor(k / 4)] || DM; if (t > E0 + 18.6) break; note(t, .10, hz(c[0] + (k % 2 ? 12 : 0)), WARM, .15, { a: .004, r: .12, cut: 520, cut2: 200, send: .25 }); if (k % 2) for (const m of c.slice(2, 5)) bell(t, m + 12, .032, { ratio: 1, bright: 1.2, decay: 14, send: .4 }); if (k > 8 && k % 4 === 2) pluck(t + BEAT / 2, c[4] + 12, .07, k % 8 === 2 ? .6 : -.6); }
+    for (let k = 0; k < 30; k++) { const s = 1 + k * .58, x = Math.sin(s * .95 + .6); bell(E0 + s, 91 + Math.round(5 * Math.sin(s * 1.45 + 2)), .022, { pan: x * .8, ratio: 2, decay: 5, send: 1 }); }      // the spark
+    boom(E0 + 12.0, .55); [38, 50, 57, 62, 69].forEach((m, i) => note(E0 + 12, 3.0, hz(m), SAW, .036, { voices: 3, spread: .006, a: .5, r: 1.2, cut: 300, cut2: 1700, pan: i * .4 - .8, send: .6 }));
+    air(E0 + 18.75, .25, .22, 900, 7000, { decay: 12, send: .5 }); heart(E0 + 19.6, .5); heart(E0 + 20.5, .5);
+    for (const t of [21.0, 21.6]) { thump(E0 + t, .30, 420, 210, 30, .5); pluck(E0 + t, 57, .16); pluck(E0 + t + .10, 62, .14); } pluck(E0 + 22.3, 81, .12, .3); [74, 69, 65, 62].forEach((m, i) => pluck(E0 + 22.9 + i * .14, m, .13, .6 - i * .4));
+    yield .55;
+
+    /* 5. It blooms: the same notes, in a major key. */
+    const B0 = bar(40), rows = [D, G, BM, AA, D, G];
+    air(B0, 3.4, .10, 90, 500, { lo2: 200, hi2: 1400, a: 2, send: .4 }); for (let k = 0; k < 26; k++) air(B0 + .3 + rnd() * 3, .02, .07, 400, 2500, { decay: 80, pan: rnd() * 1.4 - .7, send: .4 });
+    rows.forEach((c, i) => { const b = 40 + i * 2; pad(b, 2, c.slice(1), .024 + i * .005, { cut: 380 + i * 230, cut2: 620 + i * 300, a: i ? .7 : 2.5 }); note(bar(b), bar(2), hz(c[0] - (c[0] > 40 ? 12 : 0)), WARM, .13 + i * .008, { a: .2, r: .6, cut: 300, send: .12 }); });
+    for (let k = 0; k < 92; k++) { const b = 40.5 + k / 8, c = rows[Math.min(5, Math.floor((b - 40) / 2))]; bell(bar(b), c[[1, 3, 2, 4, 3, 5, 4, 3][k % 8]] + 12, .052 + k * .0003, { pan: Math.sin(k * .7) * .55, ratio: 1, bright: 1, decay: 3, send: .6 }); }
+    for (let i = 0; i < 11; i++) { const t = B0 + (i < 5 ? 8.2 + i * .75 : 11.4 + (i - 5) * .7), m = [74, 78, 81, 83, 86, 88, 90, 86, 93, 90, 95][i]; bell(t + .25, m, .11, { pan: Math.sin(i * 2.4) * .7, ratio: 2, decay: 1.5, send: .9 }); bell(t + .36, m + 7, .05, { pan: -Math.sin(i * 2.4) * .7, ratio: 2, decay: 1.6, send: .9 }); }      // each flower as it opens
+    [[43, 69, 1], [44, 71, .75], [44.75, 74, .25], [45, 78, 1], [46, 76, 1], [47, 73, .5], [47.5, 69, .5], [48, 78, .75], [48.75, 76, .25], [49, 74, 1], [50, 83, .75], [50.75, 81, .25], [51, 78, 1]].forEach(([b, m, d]) => { note(bar(b), bar(d) - .05, hz(m), REED, .055, { voices: 3, spread: .005, a: .16, r: .7, vib: .005, cut: 2200, send: .8 }); note(bar(b), bar(d), hz(m - 12), SINE, .05, { a: .2, r: .6, send: .6 }); });
+    for (let k = 0; k < 12; k++) thump(bar(46) + k * 2 * BEAT, .24, 100, 44, 7, .3);
+    yield .7;
+
+    /* 6. It takes flight. */
+    const W0 = bar(52), sky = [BM, G, D, AA, BM, G, D, AA, G, D];
+    for (let k = 0; k < 9; k++) flutter(W0 + .3 + k * .72, .35, .06, 17, Math.sin(k * 2.2) * .8); flutter(W0 + 5.0, 1.3, .16, 20); flutter(W0 + 7.4, 5.2, .22, 22, -.3); flutter(W0 + 7.9, 5.4, .22, 19, .4); flutter(W0 + 13, 7, .09, 15, .1);
+    air(W0 + 5.4, 2.2, .26, 300, 1600, { lo2: 2200, hi2: 10000, rise: 2.6, send: .5 }); boom(W0 + 7.6, .6); air(W0 + 7.6, 2.4, .26, 1500, 9000, { decay: 1.6, send: .7 });
+    sky.forEach((c, i) => { const b = 52 + i, full = i > 2 && i < 8; pad(b, 1, c.slice(1), full ? .050 : .028, { cut: full ? 1700 : 700, cut2: full ? 2600 : 1000, a: .12, duck: full ? .35 : 0 }); note(bar(b), BAR - .05, hz(c[0] - (c[0] > 40 ? 12 : 0)), WARM, full ? .19 : .13, { a: .04, r: .2, cut: 340, send: .1 }); });
+    for (let k = 0; k < 160; k++) { const b = 52 + k / 16, c = sky[Math.floor(b - 52)], up = b > 55.1 && b < 60; bell(bar(b), c[[1, 3, 5, 4, 2, 4, 3, 5][k % 8]] + (up ? 24 : 12), (up ? .070 : .042) * (b > 60 ? Math.max(.25, 1 - (b - 60) * .4) : 1), { pan: Math.sin(k * .43) * .75, ratio: up ? 2 : 1, bright: .8, decay: 5, send: .55 }); }
+    for (let k = 0; k < 20; k++) { const t = W0 + 7.2 + k * BEAT; if (k % 2 === 0) thump(t, .46, 140, 46, 8, .08); else air(t, .12, .12, 2500, 9000, { decay: 20, send: .3 }); }
+    [[55.17, 78, .8], [56, 81, .5], [56.5, 83, .5], [57, 86, 1], [58, 83, .5], [58.5, 81, .5], [59, 78, 1], [60, 74, .9], [61, 78, .9]].forEach(([b, m, d]) => note(bar(b), bar(d) - .05, hz(m), SAW, .046, { voices: 4, spread: .007, a: .06, r: .5, vib: .004, cut: 3400, cut2: 2000, send: .75 }));
+    yield .85;
+
+    /* 7. It sleeps: a music box, one wink, and a last breath out. */
+    const Z0 = bar(62);
+    [[0, D], [2, G], [4, BM.slice(0, 5)], [5.2, D]].forEach(([b, c], i) => pad(62 + b, i === 3 ? 1.2 : i === 2 ? 1.2 : 2, c.slice(1, 5), .022, { cut: 520, cut2: 320, a: .8 }));
+    [[0, 78], [.25, 81], [.5, 86], [1, 85], [1.25, 81], [1.5, 78], [2, 79], [2.25, 83], [2.5, 86], [3.75, 81], [4, 78], [4.25, 74], [4.5, 76], [5, 74], [5.5, 69], [6, 74]].forEach(([b, m], i) => bell(Z0 + bar(b), m, i > 12 ? .075 : .115, { ratio: 3, bright: 1.1, decay: 2.2 - (i > 12 ? .8 : 0), send: .8, pan: Math.sin(i * 1.3) * .3 }));
+    flutter(Z0 + 2.4, 2.1, .05, 19, .6); thump(Z0 + 5.3, .16, 420, 210, 30, .5); pluck(Z0 + 5.32, 62, .08);
+    [74, 78, 81, 86, 90].forEach((m, i) => pluck(Z0 + 7.72 + i * .055, m, .12, i * .2 - .4)); bell(Z0 + 8.36, 93, .10, { decay: 1.6, send: 1 }); flutter(Z0 + 8.0, 1.6, .09, 21, .7);
+    for (let k = 0; k < 4; k++) heart(Z0 + 9.6 + k * 1.5, .24 - k * .045); inhale(Z0 + 10.6, 1.7, .12); exhale(Z0 + 12.7, 2.9, .22); note(Z0 + 9.4, 5.8, hz(26), SINE, .12, { a: 1.5, r: 2.4, send: .15 });
+    yield .95;
+  }
+  yield* (set ? living() : breaking());
 
   /* The room it all happens in, then an even finish. */
   const wet = (out, tunes, passes) => {
@@ -2583,8 +2964,8 @@ function* renderScore(sr) {
     for (let n = 0; n < LEN; n++) { let y = 0; const x = S[n] * .055; for (const c of lines) { const v = c.b[c.i]; c.f = v * .72 + c.f * .28; c.b[c.i] = x + c.f * .885; if (++c.i >= c.b.length) c.i = 0; y += v; } for (const p of ap) { const v = p.b[p.i], z = v - y * .5; p.b[p.i] = y + v * .5; if (++p.i >= p.b.length) p.i = 0; y = z; } out[n] += y * 1.6; }
   };
   wet(L, [1557, 1617, 1491, 1422, 1277], [225, 556]); yield .97; wet(R, [1580, 1640, 1514, 1445, 1300], [248, 579]); yield .98;
-  let dl = 0, dr = 0, xl = 0, xr = 0;
-  for (let i = 0; i < LEN; i++) { const a = L[i], b = R[i]; dl = a - xl + .9985 * dl; dr = b - xr + .9985 * dr; xl = a; xr = b; const end = Math.min(1, (LEN - i) / (sr * 2)); L[i] = Math.tanh(dl * 1.15) * .92 * end; R[i] = Math.tanh(dr * 1.15) * .92 * end; }
+  const drive = set ? 1.5 : 1.15; let dl = 0, dr = 0, xl = 0, xr = 0;
+  for (let i = 0; i < LEN; i++) { const a = L[i], b = R[i]; dl = a - xl + .9985 * dl; dr = b - xr + .9985 * dr; xl = a; xr = b; const end = Math.min(1, (LEN - i) / (sr * 2)); L[i] = Math.tanh(dl * drive) * .92 * end; R[i] = Math.tanh(dr * drive) * .92 * end; }
   return { L, R, sr };
 }
 
@@ -3841,21 +4222,22 @@ async function systemCheck() {
   return rows;
 }
 
-/* ============================ 18b. THE WHITE WALL SHOW: PLAYER ============================ */
-const player = { score: null, state: 'none', ctx: null, buf: null, src: null, gain: null, sound: true, vol: 0.8, loop: false, act: -1, waiting: null };
+/* ============================ 18b. THE WALL SHOWS: PLAYER ============================ */
+/* made: the music of each show, or the promise of it. set: the show last chosen. */
+const player = { made: [], set: 0, ctx: null, buf: null, bufOf: null, score: null, ready: [], src: null, gain: null, sound: true, vol: 0.8, loop: false, act: -1 };
 const SCORE_RATE = 32000;
-/* The music is made once, in the background. If this page may not start a worker, it is made here in small steps. */
-function makeScore() {
-  if (player.state !== 'none') return player.waiting;
-  player.state = 'making';
-  const here = async () => { const g = renderScore(SCORE_RATE); for (;;) { const r = g.next(); if (r.done) return r.value; await new Promise(f => setTimeout(f, 0)); } };
+/* Each show's music is made once, in the background. If this page may not start a worker, it is made here in small steps. */
+function makeScore(set) {
+  if (player.made[set]) return player.made[set];
+  const here = async () => { const g = renderScore(SCORE_RATE, set); for (;;) { const r = g.next(); if (r.done) return r.value; await new Promise(f => setTimeout(f, 0)); } };
   const away = () => new Promise((ok, no) => {
-    const url = URL.createObjectURL(new Blob([`onmessage=e=>{const g=(${renderScore})(e.data);let r;do r=g.next();while(!r.done);postMessage(r.value,[r.value.L.buffer,r.value.R.buffer])}`], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([`onmessage=e=>{const g=(${renderScore})(e.data[0],e.data[1]);let r;do r=g.next();while(!r.done);postMessage(r.value,[r.value.L.buffer,r.value.R.buffer])}`], { type: 'text/javascript' }));
     const w = new Worker(url), end = f => v => { w.terminate(); URL.revokeObjectURL(url); clearTimeout(late); f(v); }, late = setTimeout(end(no), 60000);
-    w.onmessage = e => end(ok)(e.data); w.onerror = e => { e.preventDefault(); end(no)(e); }; w.postMessage(SCORE_RATE);
+    w.onmessage = e => end(ok)(e.data); w.onerror = e => { e.preventDefault(); end(no)(e); }; w.postMessage([SCORE_RATE, set]);
   });
-  player.waiting = Promise.resolve().then(away).catch(here).then(s => { player.score = s; player.state = 'ready'; paintShow(); }).catch(() => { player.state = 'failed'; paintShow(); });
-  return player.waiting;
+  /* A phone keeps one at a time: each is about 40 MB. */
+  if (touchy()) for (let i = 0; i < SHOWS.length; i++) if (i !== set) player.made[i] = null;
+  return player.made[set] = Promise.resolve().then(away).catch(here).catch(() => null);
 }
 function hush() { if (player.src) { try { player.src.stop(); } catch { /* not started */ } player.src.disconnect(); player.src = null; } }
 /* Start the music at the point the picture has reached. */
@@ -3863,15 +4245,16 @@ function soundShow() {
   hush();
   const h = live.show, c = player.ctx;
   if (!h || h.paused || !player.sound || !player.score || !c) return;
-  if (!player.buf) { const s = player.score; player.buf = c.createBuffer(2, s.L.length, s.sr); player.buf.copyToChannel(s.L, 0); player.buf.copyToChannel(s.R, 1); }
+  if (player.bufOf !== player.score) { const s = player.bufOf = player.score; player.buf = c.createBuffer(2, s.L.length, s.sr); player.buf.copyToChannel(s.L, 0); player.buf.copyToChannel(s.R, 1); }
   const n = player.src = c.createBufferSource(), T = showTime(h, wall()) + (c.outputLatency || c.baseLatency || 0);
-  if (!player.loop && T >= SHOW.total) return;
-  n.buffer = player.buf; n.loop = player.loop; n.loopStart = 0; n.loopEnd = SHOW.total; n.connect(player.gain);
+  const end = showSet(h).total; if (!player.loop && T >= end) return;
+  n.buffer = player.buf; n.loop = player.loop; n.loopStart = 0; n.loopEnd = end; n.connect(player.gain);
   if (T >= 0) n.start(c.currentTime, T); else n.start(c.currentTime - T, 0);
 }
-async function playShow(from = 0) {
+async function playShow(from = 0, set = player.set) {
   if (player.busy) return;
-  player.busy = true; paintShow();
+  if (live.show && (live.show.set || 0) !== set) { hush(); live.show = null; }
+  player.busy = true; player.set = set; const acts = SHOWS[set].acts; paintShow();
   /* On a small screen with no projector window, the show is watched right here. Asked for now, while the tap still counts. */
   const here = document.body.classList.contains('compact') && !linked();
   if (here) { ui.watch = null; present(true); $('presentInfo').textContent = 'Getting ready…'; wakeBar(true); }
@@ -3880,16 +4263,16 @@ async function playShow(from = 0) {
     /* Sound may only start from a press, so wake it before anything else. */
     if (player.sound && !player.ctx) try { player.ctx = new (window.AudioContext || window.webkitAudioContext)(); player.gain = player.ctx.createGain(); player.gain.gain.value = player.vol; player.gain.connect(player.ctx.destination); } catch { player.ctx = null; }
     if (player.ctx) player.ctx.resume().catch(() => {});
-    if (player.sound) await makeScore();
-    if (R.gl) for (const a of SHOW) R.program(D[a.key].code);
-    for (let i = 0; R.gl && i < 100 && SHOW.some(a => !R.ready(R.program(D[a.key].code))); i++) await new Promise(f => setTimeout(f, 50));
+    player.score = player.sound ? await makeScore(set) : null;
+    if (R.gl) for (const a of acts) R.program(D[a.key].code);
+    for (let i = 0; R.gl && i < 100 && acts.some(a => !R.ready(R.program(D[a.key].code))); i++) await new Promise(f => setTimeout(f, 50));
   } finally { player.busy = false; }
   if (here && !document.body.classList.contains('present')) { paintShow(); return; }      // Exit was pressed while it got ready
   const s = $('showOn'), surface = s && s.value ? s.value : null;
   live.blackout = false; live.fade = null;
-  live.show = { start: wall() + 0.6 - from, paused: false, at: 0, loop: player.loop, surface };
+  live.show = { start: wall() + (from ? 0 : 0.6) - from, paused: false, at: 0, loop: player.loop, surface, set };
   player.act = -1; soundShow(); sync(); paint(); paintShow(); fitStage(); if (document.body.classList.contains('present')) wakeBar();
-  if (player.sound && player.state === 'failed') toast('The music could not be made here, so the show is silent');
+  if (player.sound && !player.score) toast('The music could not be made here, so the show is silent');
 }
 function pauseShow() {
   const h = live.show; if (!h) return;
@@ -3897,8 +4280,8 @@ function pauseShow() {
   if (h.paused) { h.start = wall() - h.at; h.paused = false; } else { h.at = T; h.paused = true; }
   soundShow(); sync(); paintShow(); presentLabel();
 }
-function seekShow(T) {
-  const h = live.show; if (!h) { playShow(T); return; }
+function seekShow(T, set = player.set) {
+  const h = live.show; if (!h || (h.set || 0) !== set) { playShow(T, set); return; }
   if (h.paused) h.at = T; else h.start = wall() - T;
   soundShow(); sync(); showTick(wall(), true);
 }
@@ -3907,24 +4290,26 @@ function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint()
 document.addEventListener('visibilitychange', () => { if (!document.hidden && live.show && !live.show.paused && player.ctx) player.ctx.resume().then(soundShow).catch(() => {}); });
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function showTick(t, force) {
-  const T = clamp(showTime(live.show, t), 0, SHOW.total), i = T >= SHOW.total ? SHOW.length : showAct(T);
-  if (i !== player.act) { player.act = i; paintShow(); presentLabel(); if (i === SHOW.length) wakeBar(true); }
+  const acts = showSet(live.show), T = clamp(showTime(live.show, t), 0, acts.total), i = T >= acts.total ? acts.length : showAct(T, acts);
+  if (i !== player.act) { player.act = i; paintShow(); presentLabel(); if (i === acts.length) wakeBar(true); }
   if ($('showPop').hidden || !$('showSeek')) return;
   const k = Math.floor(T * 4); if (k === player.tick && !force) return; player.tick = k;
   if (document.activeElement !== $('showSeek') || force) $('showSeek').value = T;
-  $('showClock').textContent = clock(T) + ' of ' + clock(SHOW.total);
+  $('showClock').textContent = clock(T) + ' of ' + clock(acts.total);
 }
 function paintShow() {
   $('showBtn').textContent = live.show ? 'Show is playing' : 'White wall show'; $('showBtn').classList.toggle('go', !!live.show);
   const box = $('showPop'); if (box.hidden) return;
-  if (player.state === 'none' && player.sound) makeScore();
-  const h = live.show, T = h ? clamp(showTime(h, wall()), 0, SHOW.total) : 0, over = h && T >= SHOW.total, now = h && !over ? showAct(T) : -1, was = $('showOn') ? $('showOn').value : '';
+  /* Have the music ready before it is asked for: the one last chosen, and on a computer the other too. */
+  if (player.sound && !player.ready.length) { player.ready = [player.set, ...SHOWS.keys()].filter((x, i, a) => a.indexOf(x) === i).slice(0, touchy() ? 1 : 9); player.ready.reduce((p, n) => p.then(() => makeScore(n)), Promise.resolve()); }
+  const h = live.show, set = h ? h.set || 0 : player.set, acts = SHOWS[set].acts, T = h ? clamp(showTime(h, wall()), 0, acts.total) : 0, over = h && T >= acts.total, now = h && !over ? showAct(T, acts) : -1, was = $('showOn') ? $('showOn').value : '';
   box.innerHTML = `<div class="head">White wall show <button class="btn s" data-close>Close</button></div>
-    <p class="note">Three minutes for one bare wall, with its own music. ${document.body.classList.contains('compact') && !linked() ? 'Turn the phone or tablet sideways for the biggest picture. Tap the picture for controls.' + (isPhone() && !canFull() && !FRAMED && !navigator.standalone ? ' To lose the address bar too: Share, then Add to Home Screen, and open it from there.' : '') : 'Dim the room and let the picture fill the wall.'}</p>
-    <div class="row">${!h || over ? `<button class="btn go grow" data-show="play"${player.busy ? ' disabled' : ''}>${player.busy ? 'Getting ready…' : over ? 'Play again' : 'Play the show'}</button>` : `<button class="btn main grow" data-show="pause">${h.paused ? 'Resume' : 'Pause'}</button>`}${h ? '<button class="btn" data-show="stop">Stop</button>' : ''}</div>
+    <p class="note">Two shows for one bare wall, about three minutes each, with their own music. ${document.body.classList.contains('compact') && !linked() ? 'Turn the phone or tablet sideways for the biggest picture. Tap the picture for controls.' + (isPhone() && !canFull() && !FRAMED && !navigator.standalone ? ' To lose the address bar too: Share, then Add to Home Screen, and open it from there.' : '') : 'Dim the room and let the picture fill the wall.'}</p>
+    ${h && !over ? `<div class="row"><button class="btn main grow" data-show="pause">${h.paused ? 'Resume' : 'Pause'}</button><button class="btn" data-show="stop">Stop</button></div>`
+    : SHOWS.map((x, i) => `<button class="btn go wideb" data-show="play" data-set="${i}"${player.busy ? ' disabled' : ''}><span>${player.busy && i === set ? 'Getting ready…' : (over && i === set ? 'Play again: ' : 'Play: ') + x.name}</span><small>${clock(x.acts.total)}</small></button>`).join('') + (h ? '<button class="btn" data-show="stop">Stop</button>' : '')}
     ${linked() || document.body.classList.contains('compact') ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
-    <label class="f"><span>Time <output id="showClock">${clock(T)} of ${clock(SHOW.total)}</output></span><input type="range" id="showSeek" min="0" max="${SHOW.total}" step="0.1" value="${T}" aria-label="Place in the show"></label>
-    <div class="acts">${SHOW.map((a, i) => `<button data-act="${i}" class="${i === now ? 'on' : ''}">${a.name}<small>${clock(a.at)}</small></button>`).join('')}</div>
+    <label class="f"><span>Time <output id="showClock">${clock(T)} of ${clock(acts.total)}</output></span><input type="range" id="showSeek" min="0" max="${acts.total}" step="0.1" value="${T}" aria-label="Place in the show"></label>
+    ${[set, ...SHOWS.keys()].filter((x, i, a) => a.indexOf(x) === i).map(n => `<div class="head">${SHOWS[n].name}</div><div class="acts">${SHOWS[n].acts.map((a, i) => `<button data-act="${i}" data-set="${n}" class="${n === set && i === now ? 'on' : ''}">${a.name}<small>${clock(a.at)}</small></button>`).join('')}</div>`).join('')}
     <label class="tick">Music<input type="checkbox" id="showSound"${player.sound ? ' checked' : ''}></label>
     ${player.sound ? `<label class="f"><span>Volume <output id="showVolOut">${Math.round(player.vol * 100)}%</output></span><input type="range" id="showVol" min="0" max="1" step="0.01" value="${player.vol}"></label>` : ''}
     <label class="tick">Start over at the end<input type="checkbox" id="showLoop"${player.loop ? ' checked' : ''}></label>
@@ -3932,17 +4317,17 @@ function paintShow() {
 }
 $('showPop').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.act !== undefined) { seekShow(SHOW[+b.dataset.act].at); return; }
-  const k = b.dataset.show; if (k === 'play') playShow(); else if (k === 'pause') pauseShow(); else if (k === 'stop') stopShow(); else if (k === 'open') openOutput();
+  if (b.dataset.act !== undefined) { const n = +b.dataset.set; seekShow(SHOWS[n].acts[+b.dataset.act].at, n); return; }
+  const k = b.dataset.show; if (k === 'play') playShow(0, +b.dataset.set); else if (k === 'pause') pauseShow(); else if (k === 'stop') stopShow(); else if (k === 'open') openOutput();
 });
 $('showPop').addEventListener('input', e => {
-  if (e.target.id === 'showSeek') { if (live.show) seekShow(+e.target.value); $('showClock').textContent = clock(+e.target.value) + ' of ' + clock(SHOW.total); }
+  if (e.target.id === 'showSeek') { if (live.show) seekShow(+e.target.value, live.show.set || 0); $('showClock').textContent = clock(+e.target.value) + ' of ' + clock(SHOWS[live.show ? live.show.set || 0 : player.set].acts.total); }
   else if (e.target.id === 'showVol') { player.vol = +e.target.value; if (player.gain) player.gain.gain.value = player.vol; $('showVolOut').textContent = Math.round(player.vol * 100) + '%'; }
 });
 $('showPop').addEventListener('change', e => {
   const t = e.target;
-  if (t.id === 'showSound') { player.sound = t.checked; if (!t.checked) hush(); else if (live.show && !player.ctx) { const T = showTime(live.show, wall()); playShow(T); return; } else soundShow(); paintShow(); }
-  else if (t.id === 'showLoop') { player.loop = t.checked; if (live.show) { const T = showTime(live.show, wall()); live.show.loop = player.loop; if (!live.show.paused) live.show.start = wall() - Math.min(T, SHOW.total); soundShow(); sync(); } }
+  if (t.id === 'showSound') { player.sound = t.checked; if (!t.checked) hush(); else if (live.show && !(player.ctx && player.score)) { const T = showTime(live.show, wall()); playShow(T); return; } else soundShow(); paintShow(); }
+  else if (t.id === 'showLoop') { player.loop = t.checked; if (live.show) { const T = showTime(live.show, wall()); live.show.loop = player.loop; if (!live.show.paused) live.show.start = wall() - Math.min(T, showSet(live.show).total); soundShow(); sync(); } }
   else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); fitStage(); }
   else if (t.id === 'showSeek') t.blur();
 });
@@ -3994,20 +4379,20 @@ function present(on, watch = null) {
 }
 function leaveFull() { if (live.show && document.body.classList.contains('compact')) stopShow(); present(false); }
 function presentLabel() {
-  const h = live.show, T = h ? showTime(h, wall()) : 0, over = h && T >= SHOW.total, l = ui.watch && doc.layers.find(x => x.id === ui.watch);
+  const h = live.show, T = h ? showTime(h, wall()) : 0, acts = showSet(h), over = h && T >= acts.total, l = ui.watch && doc.layers.find(x => x.id === ui.watch);
   $('presentPause').hidden = !h; $('presentPause').textContent = over ? 'Play again' : h && h.paused ? 'Resume' : 'Pause';
-  $('presentInfo').textContent = h ? (over ? '' : SHOW[showAct(Math.max(0, T))].name) : l ? srcName(l) : '';
+  $('presentInfo').textContent = h ? (over ? '' : acts[showAct(Math.max(0, T), acts)].name) : l ? srcName(l) : '';
 }
 /* The buttons appear with a tap or a move of the mouse, then get out of the way. */
 let barTimer = 0;
 function wakeBar(on) {
   const c = document.body.classList; if (!c.contains('present')) { c.remove('moved'); return; }
   c.toggle('moved', on !== false); clearTimeout(barTimer);
-  barTimer = setTimeout(() => { if (!(live.show && (live.show.paused || showTime(live.show, wall()) >= SHOW.total)) && !player.busy) c.remove('moved'); }, 3000);
+  barTimer = setTimeout(() => { if (!(live.show && (live.show.paused || showTime(live.show, wall()) >= showSet(live.show).total)) && !player.busy) c.remove('moved'); }, 3000);
 }
 addEventListener('mousemove', () => wakeBar(true)); $('presentBar').addEventListener('pointerdown', () => wakeBar(true));
 $('presentBtn').onclick = () => present(true); $('exitPresent').onclick = leaveFull;
-$('presentPause').onclick = () => { if (live.show && showTime(live.show, wall()) >= SHOW.total) playShow(); else pauseShow(); wakeBar(true); };
+$('presentPause').onclick = () => { if (live.show && showTime(live.show, wall()) >= showSet(live.show).total) playShow(0, live.show.set); else pauseShow(); wakeBar(true); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) leaveFull(); else setTimeout(layout, 80); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('present')) stayAwake(true); });
 
@@ -4117,7 +4502,7 @@ if (!storageOk) banner('This browser is not letting the studio autosave. Use Sav
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
 layout(true); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, SHOWS, makeScore, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

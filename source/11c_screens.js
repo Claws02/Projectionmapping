@@ -46,20 +46,20 @@ function present(on, watch = null) {
 }
 function leaveFull() { if (live.show && document.body.classList.contains('compact')) stopShow(); present(false); }
 function presentLabel() {
-  const h = live.show, T = h ? showTime(h, wall()) : 0, over = h && T >= SHOW.total, l = ui.watch && doc.layers.find(x => x.id === ui.watch);
+  const h = live.show, T = h ? showTime(h, wall()) : 0, acts = showSet(h), over = h && T >= acts.total, l = ui.watch && doc.layers.find(x => x.id === ui.watch);
   $('presentPause').hidden = !h; $('presentPause').textContent = over ? 'Play again' : h && h.paused ? 'Resume' : 'Pause';
-  $('presentInfo').textContent = h ? (over ? '' : SHOW[showAct(Math.max(0, T))].name) : l ? srcName(l) : '';
+  $('presentInfo').textContent = h ? (over ? '' : acts[showAct(Math.max(0, T), acts)].name) : l ? srcName(l) : '';
 }
 /* The buttons appear with a tap or a move of the mouse, then get out of the way. */
 let barTimer = 0;
 function wakeBar(on) {
   const c = document.body.classList; if (!c.contains('present')) { c.remove('moved'); return; }
   c.toggle('moved', on !== false); clearTimeout(barTimer);
-  barTimer = setTimeout(() => { if (!(live.show && (live.show.paused || showTime(live.show, wall()) >= SHOW.total)) && !player.busy) c.remove('moved'); }, 3000);
+  barTimer = setTimeout(() => { if (!(live.show && (live.show.paused || showTime(live.show, wall()) >= showSet(live.show).total)) && !player.busy) c.remove('moved'); }, 3000);
 }
 addEventListener('mousemove', () => wakeBar(true)); $('presentBar').addEventListener('pointerdown', () => wakeBar(true));
 $('presentBtn').onclick = () => present(true); $('exitPresent').onclick = leaveFull;
-$('presentPause').onclick = () => { if (live.show && showTime(live.show, wall()) >= SHOW.total) playShow(); else pauseShow(); wakeBar(true); };
+$('presentPause').onclick = () => { if (live.show && showTime(live.show, wall()) >= showSet(live.show).total) playShow(0, live.show.set); else pauseShow(); wakeBar(true); };
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) leaveFull(); else setTimeout(layout, 80); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('present')) stayAwake(true); });
 

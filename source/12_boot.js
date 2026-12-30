@@ -97,7 +97,7 @@ if (!storageOk) banner('This browser is not letting the studio autosave. Use Sav
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
 layout(true); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, SHOWS, makeScore, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

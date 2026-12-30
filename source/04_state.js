@@ -153,13 +153,13 @@ function videoPos(v, t) {
 
 /* The white wall show, worked out from the clock alone, so both windows play it in step without messages.
    show: { start, paused, at, loop, on }. on is the surface it plays on, or null for the whole picture. */
-const showTime = (h, t) => { const T = h.paused ? h.at : t - h.start; return h.loop ? mod(T, SHOW.total) : T; };
-const showAct = T => { let i = SHOW.length - 1; while (i > 0 && T < SHOW[i].at) i--; return i; };
+const showTime = (h, t) => { const T = h.paused ? h.at : t - h.start; return h.loop ? mod(T, showSet(h).total) : T; };
+const showAct = (T, acts) => { let i = acts.length - 1; while (i > 0 && T < acts[i].at) i--; return i; };
 function showPicture(pic, t) {
-  const h = pic.show, T = showTime(h, t), masks = pic.layers.filter(l => l.type === 'mask' && l.visible);
-  if (T < 0 || T >= SHOW.total) return { black: true, layers: [], fade: null };
-  const i = showAct(T), a = SHOW[i], on = h.on || {};
+  const h = pic.show, acts = showSet(h), T = showTime(h, t), masks = pic.layers.filter(l => l.type === 'mask' && l.visible);
+  if (T < 0 || T >= acts.total) return { black: true, layers: [], fade: null };
+  const i = showAct(T, acts), a = acts[i], on = h.on || {};
   const layer = (b, id) => ({ id, type: 'quad', visible: true, solo: false, points: on.points || rect(0, 0, 1, 1), warp: on.warp || 'quad', mesh: on.mesh || null, source: 'shader', preset: b.key, glsl: null, color: '#ffffff', color2: '#ffb066', color3: '#4cc3ff', speed: 1, scale: 1, opacity: 1, react: 0, clock: { t, p: T - b.at + b.from * 2.4 }, cal: on.cal || { black: 0, gamma: 1, bright: 1 } });
   const fading = i > 0 && a.fade > 0 && T - a.at < a.fade;
-  return { black: false, layers: [layer(a, 'show'), ...masks], fade: fading ? { id: 'show' + i, start: t - (T - a.at), dur: a.fade, from: { black: false, layers: [layer(SHOW[i - 1], 'show'), ...masks] } } : null };
+  return { black: false, layers: [layer(a, 'show'), ...masks], fade: fading ? { id: 'show' + i, start: t - (T - a.at), dur: a.fade, from: { black: false, layers: [layer(acts[i - 1], 'show'), ...masks] } } : null };
 }
