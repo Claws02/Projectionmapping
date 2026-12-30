@@ -24,7 +24,7 @@ function paintLight() { hud(); pinFields(); }
 function paintLayers() {
   const s = selected(), box = $('layers');
   $('layerCount').textContent = doc.layers.length || '';
-  box.innerHTML = [...doc.layers].reverse().map(l => `<div class="lay${l.type === 'mask' ? ' mask' : ''}${ui.sel.includes(l.id) ? ' on' : ''}" data-id="${esc(l.id)}" draggable="true">
+  box.innerHTML = [...doc.layers].reverse().map(l => `<div class="lay${l.type === 'mask' ? ' mask' : ''}${ui.sel.includes(l.id) ? ' on' : ''}" data-id="${esc(l.id)}"${touchy() ? '' : ' draggable="true"'}>
     <span class="sw" style="background:${l.type === 'mask' ? '#fb7185' : `linear-gradient(${l.color},${l.color2})`}"></span>
     <span class="nm"><b>${esc(l.name)}</b><i>${l.group ? 'Grouped · ' : ''}${esc(srcName(l))}</i></span>
     ${l.type === 'quad' ? `<button class="ic${l.solo ? ' hot' : ' dim'}" data-a="solo" title="Solo: project only this surface" aria-pressed="${l.solo}">S</button>` : ''}
@@ -44,7 +44,7 @@ $('layers').addEventListener('click', e => {
     edit(() => { if (a === 'vis') l.visible = !l.visible; else if (a === 'lock') l.locked = !l.locked; else l.solo = !l.solo; });
     return;
   }
-  choose(l, e.shiftKey || e.ctrlKey || e.metaKey, e.altKey); paint();
+  choose(l, e.shiftKey || e.ctrlKey || e.metaKey || ui.multi, e.altKey); paint();
 });
 let dragRow = null;
 $('layers').addEventListener('dragstart', e => { const r = e.target.closest('.lay'); if (r) { dragRow = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', r.dataset.id); } catch { /* old browsers */ } } });
@@ -127,18 +127,20 @@ function paintInspector() {
   pinFields(); insp.scrollTop = keep;
 }
 const nameRow = l => `<div class="row"><input type="text" id="lname" value="${esc(l.name)}" maxlength="60" aria-label="Name" style="flex:1"></div>`;
+/* Arrow buttons for fingers: the selected point, or the whole layer, by one projector pixel. */
+const padHtml = `<div class="pad phone">${[['←', -1, 0, 'left'], ['↑', 0, -1, 'up'], ['↓', 0, 1, 'down'], ['→', 1, 0, 'right']].map(([t, x, y, n]) => `<button class="btn s" data-nudge="${x},${y}" aria-label="Move ${n} one pixel">${t}</button>`).join('')}</div>`;
 function maskTab(l) {
   return `<div class="card">${nameRow(l)}
       <label class="tick">Invert: project only inside<input type="checkbox" data-c="invert"${l.invert ? ' checked' : ''}></label>
       ${rng(l, 'feather')}</div>
     <div class="card"><div class="head">Points <small>${l.points.length} of ${MAX_MASK_PTS}</small></div>
       <p class="note">Click an edge on the stage to add a point there. Select a point and press Delete to remove it.</p>
-      <div class="row"><button class="btn s grow" data-do="addPt">Add point</button><button class="btn s grow" data-do="delPt">Remove point</button></div>
+      <div class="row"><button class="btn s grow" data-do="addPt">Add point</button><button class="btn s grow" data-do="delPt">Remove point</button></div>${padHtml}
       <div class="pins" id="pins"></div></div>`;
 }
 function designTab(l) {
   const list = Object.entries(D).filter(([, d]) => ui.cat === 'all' || d.cat === ui.cat), groups = CATS.filter(([c]) => list.some(([, d]) => d.cat === c));
-  return `<div class="card">
+  return `<button class="btn phone" data-do="watch">See this design full screen</button><div class="card">
       <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['env', '3D'], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
       <div class="gal">${groups.map(([c, t]) => (groups.length > 1 ? `<h4>${t}</h4>` : '') + list.filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-design="${k}" class="${l.source === 'shader' && l.preset === k && !l.glsl ? 'on' : ''}" title="${esc(d.name)}"><canvas width="96" height="64" data-th="${k}"></canvas><span>${esc(d.name)}</span></button>`).join('')).join('')}</div>
       <label class="tick">Keep my colors when I switch<input type="checkbox" id="keepCol"${ui.keepColors ? ' checked' : ''}></label></div>
@@ -185,7 +187,7 @@ function shapeTab(l) {
     <div class="card"><div class="head">Light on this surface <button class="btn s" data-do="resetCal">Reset</button></div>
       ${rng(l, 'cal.bright')}${rng(l, 'cal.gamma')}${rng(l, 'cal.black')}
       <p class="note">In a lit room, raise gamma until shadow detail shows. Lower black level to deepen the darks.</p></div>
-    <div class="card"><div class="head">${m ? 'Selected point' : 'Corners'} <small>projector px</small></div><div class="pins" id="pins"></div></div>
+    <div class="card"><div class="head">${m ? 'Selected point' : 'Corners'} <small>projector px</small></div>${padHtml}<div class="pins" id="pins"></div></div>
     <button class="btn s" data-do="alignScenes">Use this alignment in every scene</button>`;
 }
 
@@ -201,6 +203,7 @@ function pinFields() {
 }
 
 /* ---- One set of listeners for the whole inspector ---- */
+insp.addEventListener('click', e => { const n = e.target.dataset && e.target.dataset.nudge; if (n) nudge(...n.split(',').map(Number)); });
 const kin = () => { const l = primary(); return l ? selected().filter(x => x.type === l.type) : []; };
 const quads = () => selected().filter(l => l.type === 'quad');
 insp.addEventListener('input', e => {
@@ -250,6 +253,7 @@ insp.addEventListener('click', e => {
   else if (s.do && ACT[s.do]) ACT[s.do](l);
 });
 const ACT = {
+  watch: l => present(true, l.id),
   audio: () => togglePop('audioPop', true),
   useDesign: () => edit(() => { for (const x of quads()) x.source = 'shader'; }),
   pickFile: () => $('mediaFile').click(),
@@ -429,7 +433,7 @@ function necConnect() {
     else if (m.type === 'done') { nec.busy = ''; if (!m.ok) { nec.why = m.error; toast(m.error); } else nec.why = ''; }
     paintNec();
   };
-  ws.onclose = () => { if (!nec.why) nec.why = nec.state === 'on' ? 'The bridge stopped.' : 'The bridge is not running on this computer.'; nec.state = 'off'; nec.busy = ''; nec.ws = null; paintNec(); };
+  ws.onclose = () => { if (!nec.why) nec.why = nec.state === 'on' ? 'The bridge stopped.' : isPhone() ? 'No bridge on this phone. It runs on a computer, so open the studio there.' : 'No answer from the bridge. Check that it is running' + (location.protocol === 'https:' ? ', and if the browser asks to reach your local network, choose Allow.' : ' on this computer.'); nec.state = 'off'; nec.busy = ''; nec.ws = null; paintNec(); };
 }
 function necSend(m) { if (nec.state !== 'on') return; nec.busy = m.cmd; nec.why = ''; nec.ws.send(JSON.stringify(m)); paintNec(); }
 const ECO = [['off', 'Off, 100%'], ['auto', 'Auto'], ['normal', 'Normal, about 80%'], ['eco', 'Eco, about 60%']];

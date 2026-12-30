@@ -41,7 +41,7 @@ async def main():
     await c.do({'cmd':'power','on':False}); s=await c.read(); ok(s['power']=='busy' or s['power']=='cooling',s); await asyncio.sleep(.35); s=await c.read(); ok(s['power']=='standby',s)
     # who may connect
     br=b.Bridge(c,'12345678',8742)
-    for h,w in [({'host':'127.0.0.1:8742','origin':'null'},1),({'host':'127.0.0.1:8742','origin':'file://'},1),({'host':'localhost:8742','origin':'http://localhost:8000'},1),({'host':'127.0.0.1:8742','origin':'https://evil.example'},0),({'host':'evil.example:8742','origin':'null'},0),({'host':'127.0.0.1:8742','origin':'http://localhost.evil.example'},0),({'host':'127.0.0.1:8742'},0)]: ok(br.allowed(h)==bool(w),h)
+    for h,w in [({'host':'127.0.0.1:8742','origin':'null'},1),({'host':'127.0.0.1:8742','origin':'file://'},1),({'host':'localhost:8742','origin':'http://localhost:8000'},1),({'host':'127.0.0.1:8742','origin':'https://evil.example'},0),({'host':'evil.example:8742','origin':'null'},0),({'host':'127.0.0.1:8742','origin':'http://localhost.evil.example'},0),({'host':'127.0.0.1:8742'},0),({'host':'127.0.0.1:8742','origin':'https://claws02.github.io'},1),({'host':'127.0.0.1:8742','origin':'http://claws02.github.io'},0),({'host':'127.0.0.1:8742','origin':'https://claws02.github.io.evil.example'},0),({'host':'127.0.0.1:8742','origin':'https://other.github.io'},0)]: ok(br.allowed(h)==bool(w),h)
     ok(br.check({'cmd':'hello','code':'12345678'}) is None,'code'); 
     for i in range(5): ok('not right' in br.check({'cmd':'hello','code':'0'}),'miss')
     ok('Wait' in br.check({'cmd':'hello','code':'12345678'}),'limit')

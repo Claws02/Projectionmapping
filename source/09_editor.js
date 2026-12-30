@@ -86,6 +86,7 @@ function linkState() {
 setInterval(() => { linkState(); post({ type: 'PING', t: wall() }); }, 1000);
 
 async function openOutput() {
+  if (isPhone()) { phoneOutput(); return; }
   if (linked() && out.win && !out.win.closed) { out.win.focus(); toast('The projector window is already open'); return; }
   let w = null;
   try { w = window.open(location.href.split('#')[0] + '#output', 'um361x_projector_output', 'popup,width=1024,height=768'); } catch { /* blocked */ }
@@ -110,7 +111,7 @@ function cannotOpen() {
 /* This file, exactly as it was before the page started. */
 function offlineCopy() {
   const s = '</' + 'script>';
-  return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>UM361X Projection Studio</title>\n<style id="studio-css">${PRISTINE.css}</style>\n</head>\n<body>\n${PRISTINE.root}\n<script id="studio-js">${PRISTINE.js}${s}\n</body>\n</html>\n`;
+  return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<title>UM361X Projection Studio</title>\n<style id="studio-css">${PRISTINE.css}</style>\n</head>\n<body>\n${PRISTINE.root}\n<script id="studio-js">${PRISTINE.js}${s}\n</body>\n</html>\n`;
 }
 async function saveFile(name, text, type) {
   const blob = new Blob([text], { type });

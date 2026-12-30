@@ -6,12 +6,18 @@ const stage = { w: 1, h: 1, dpr: 1 };
 let guide = null, drag = null, hover = null;
 const native = () => (doc.aspect === '4:3' ? { w: 1024, h: 768 } : doc.aspect === '16:9' ? { w: 1024, h: 576 } : out.stat ? { w: out.stat.w, h: out.stat.h } : { w: Math.round(stage.w), h: Math.round(stage.h) });
 
+/* The show on the whole picture, or one design being watched, may take the shape of this screen. Never while a projector window is open. */
+const filling = () => document.body.classList.contains('present') && !linked() && !!(ui.watch || (live.show && !live.show.surface));
 function fitStage() {
-  const box = $('stageWrap').getBoundingClientRect(), pad = document.body.classList.contains('present') ? 0 : 26;
-  const f = fitSize(doc.aspect, Math.max(160, box.width - pad), Math.max(120, box.height - pad), out.stat ? out.stat.ratio : 0);
+  const full = document.body.classList.contains('present'), box = $('stageWrap').getBoundingClientRect(), pad = full ? 0 : document.body.classList.contains('compact') ? 16 : 26;
+  const W = Math.max(160, box.width - pad), H = Math.max(120, box.height - pad);
+  /* Watching one thing on this screen: use all of it, but never thinner than 3 to 4, or the sides would be lost. */
+  const f = filling() ? fitSize('fill', W, H, clamp(W / H, 0.75, 3)) : fitSize(doc.aspect, W, H, out.stat ? out.stat.ratio : 0);
   stage.w = f.w; stage.h = f.h; stage.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  /* Sharp enough, and no more: a phone or a 4K screen has far more pixels than the projector's 1024 by 768. */
+  const most = touchy() ? 1.0e6 : 2.4e6, fine = pace.q * Math.min(1, Math.sqrt(most / (f.w * f.h * stage.dpr * stage.dpr)));
   $('stage').style.width = f.w + 'px'; $('stage').style.height = f.h + 'px';
-  R.resize(Math.max(2, Math.round(f.w * stage.dpr * pace.q)), Math.max(2, Math.round(f.h * stage.dpr * pace.q)));
+  R.resize(Math.max(2, Math.round(f.w * stage.dpr * fine)), Math.max(2, Math.round(f.h * stage.dpr * fine)));
   over.width = Math.round(f.w * stage.dpr); over.height = Math.round(f.h * stage.dpr);
   prev.width = 320; prev.height = Math.round((320 * f.h) / f.w);
   placeCamera(); hud();
@@ -28,7 +34,7 @@ function hud() {
   if (cam.align) t = 'Drag the 4 pins onto the picture corners the camera sees';
   else if (s.length) {
     const l = s[0], pins = ui.pins.size;
-    t = `<b>${esc(s.length > 1 ? s.length + ' layers' : l.name)}</b> · arrow keys move ${pins ? (pins > 1 ? pins + ' pins' : 'pin ' + pinName(l, [...ui.pins][0])) : 'the whole ' + (s.length > 1 ? 'selection' : l.type === 'mask' ? 'mask' : 'surface')}`;
+    t = `<b>${esc(s.length > 1 ? s.length + ' layers' : l.name)}</b> · ${touchy() ? 'drag moves' : 'arrow keys move'} ${pins ? (pins > 1 ? pins + ' pins' : 'pin ' + pinName(l, [...ui.pins][0])) : 'the whole ' + (s.length > 1 ? 'selection' : l.type === 'mask' ? 'mask' : 'surface')}`;
     if (l.type === 'quad' && l.warp === 'quad' && !isConvex(l.points)) t += ' · corners are crossed';
   }
   $('hudSel').innerHTML = t;
@@ -169,9 +175,9 @@ function choose(l, add, alone) {
 }
 
 over.addEventListener('pointerdown', e => {
-  if (document.body.classList.contains('present') || e.button > 0) return;
+  if (document.body.classList.contains('present')) { wakeBar(true); return; }
+  if (e.button > 0) return;
   if (document.activeElement && document.activeElement.blur && document.activeElement !== document.body) document.activeElement.blur();
-  closeSides();
   const p = at(e), touch = e.pointerType === 'touch', reach = touch ? 26 : 15;
   try { over.setPointerCapture(e.pointerId); } catch { /* fine without */ }
   if (cam.align) { let b = -1, bd = 60; cam.pins.forEach((q, i) => { const d = px(p, q); if (d < bd) { bd = d; b = i; } }); if (b >= 0) drag = { kind: 'cam', i: b }; return; }
@@ -193,7 +199,7 @@ over.addEventListener('pointerdown', e => {
     drag = { kind: 'pin', id: edge.l.id, i: edge.i + 1, grab: { x: 0, y: 0 }, start: clone(edge.l.points), at: { x: edge.x, y: edge.y }, was, moved: true };
     pushUndo(was); changed(); return;
   }
-  const l = layerAt(p), add = e.shiftKey || e.ctrlKey || e.metaKey;
+  const l = layerAt(p), add = e.shiftKey || e.ctrlKey || e.metaKey || ui.multi;
   if (l) {
     if (add || !ui.sel.includes(l.id)) choose(l, add, e.altKey);
     else { ui.sel = [l.id, ...ui.sel.filter(i => i !== l.id)]; ui.pins.clear(); }

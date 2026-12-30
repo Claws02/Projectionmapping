@@ -30,6 +30,10 @@ function soundShow() {
 async function playShow(from = 0) {
   if (player.busy) return;
   player.busy = true; paintShow();
+  /* On a small screen with no projector window, the show is watched right here. Asked for now, while the tap still counts. */
+  const here = document.body.classList.contains('compact') && !linked();
+  if (here) { ui.watch = null; present(true); $('presentInfo').textContent = 'Getting ready…'; wakeBar(true); }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iPhones: the silent switch also silences the show */ }
   try {
     /* Sound may only start from a press, so wake it before anything else. */
     if (player.sound && !player.ctx) try { player.ctx = new (window.AudioContext || window.webkitAudioContext)(); player.gain = player.ctx.createGain(); player.gain.gain.value = player.vol; player.gain.connect(player.ctx.destination); } catch { player.ctx = null; }
@@ -38,28 +42,31 @@ async function playShow(from = 0) {
     if (R.gl) for (const a of SHOW) R.program(D[a.key].code);
     for (let i = 0; R.gl && i < 100 && SHOW.some(a => !R.ready(R.program(D[a.key].code))); i++) await new Promise(f => setTimeout(f, 50));
   } finally { player.busy = false; }
+  if (here && !document.body.classList.contains('present')) { paintShow(); return; }      // Exit was pressed while it got ready
   const s = $('showOn'), surface = s && s.value ? s.value : null;
   live.blackout = false; live.fade = null;
   live.show = { start: wall() + 0.6 - from, paused: false, at: 0, loop: player.loop, surface };
-  player.act = -1; soundShow(); sync(); paint(); paintShow();
+  player.act = -1; soundShow(); sync(); paint(); paintShow(); fitStage(); if (document.body.classList.contains('present')) wakeBar();
   if (player.sound && player.state === 'failed') toast('The music could not be made here, so the show is silent');
 }
 function pauseShow() {
   const h = live.show; if (!h) return;
   const T = showTime(h, wall());
   if (h.paused) { h.start = wall() - h.at; h.paused = false; } else { h.at = T; h.paused = true; }
-  soundShow(); sync(); paintShow();
+  soundShow(); sync(); paintShow(); presentLabel();
 }
 function seekShow(T) {
   const h = live.show; if (!h) { playShow(T); return; }
   if (h.paused) h.at = T; else h.start = wall() - T;
   soundShow(); sync(); showTick(wall(), true);
 }
-function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint(); paintShow(); }
+function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint(); paintShow(); presentLabel(); fitStage(); }
+/* A phone stops the sound when you look away. Pick it up again at the right place. */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && live.show && !live.show.paused && player.ctx) player.ctx.resume().then(soundShow).catch(() => {}); });
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function showTick(t, force) {
   const T = clamp(showTime(live.show, t), 0, SHOW.total), i = T >= SHOW.total ? SHOW.length : showAct(T);
-  if (i !== player.act) { player.act = i; paintShow(); }
+  if (i !== player.act) { player.act = i; paintShow(); presentLabel(); if (i === SHOW.length) wakeBar(true); }
   if ($('showPop').hidden || !$('showSeek')) return;
   const k = Math.floor(T * 4); if (k === player.tick && !force) return; player.tick = k;
   if (document.activeElement !== $('showSeek') || force) $('showSeek').value = T;
@@ -71,9 +78,9 @@ function paintShow() {
   if (player.state === 'none' && player.sound) makeScore();
   const h = live.show, T = h ? clamp(showTime(h, wall()), 0, SHOW.total) : 0, over = h && T >= SHOW.total, now = h && !over ? showAct(T) : -1, was = $('showOn') ? $('showOn').value : '';
   box.innerHTML = `<div class="head">White wall show <button class="btn s" data-close>Close</button></div>
-    <p class="note">Three minutes for one bare wall, with its own music. Dim the room and let the picture fill the wall.</p>
+    <p class="note">Three minutes for one bare wall, with its own music. ${document.body.classList.contains('compact') && !linked() ? 'Turn the phone or tablet sideways for the biggest picture. Tap the picture for controls.' + (isPhone() && !canFull() && !FRAMED && !navigator.standalone ? ' To lose the address bar too: Share, then Add to Home Screen, and open it from there.' : '') : 'Dim the room and let the picture fill the wall.'}</p>
     <div class="row">${!h || over ? `<button class="btn go grow" data-show="play"${player.busy ? ' disabled' : ''}>${player.busy ? 'Getting ready…' : over ? 'Play again' : 'Play the show'}</button>` : `<button class="btn main grow" data-show="pause">${h.paused ? 'Resume' : 'Pause'}</button>`}${h ? '<button class="btn" data-show="stop">Stop</button>' : ''}</div>
-    ${linked() ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
+    ${linked() || document.body.classList.contains('compact') ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
     <label class="f"><span>Time <output id="showClock">${clock(T)} of ${clock(SHOW.total)}</output></span><input type="range" id="showSeek" min="0" max="${SHOW.total}" step="0.1" value="${T}" aria-label="Place in the show"></label>
     <div class="acts">${SHOW.map((a, i) => `<button data-act="${i}" class="${i === now ? 'on' : ''}">${a.name}<small>${clock(a.at)}</small></button>`).join('')}</div>
     <label class="tick">Music<input type="checkbox" id="showSound"${player.sound ? ' checked' : ''}></label>
@@ -94,6 +101,6 @@ $('showPop').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'showSound') { player.sound = t.checked; if (!t.checked) hush(); else if (live.show && !player.ctx) { const T = showTime(live.show, wall()); playShow(T); return; } else soundShow(); paintShow(); }
   else if (t.id === 'showLoop') { player.loop = t.checked; if (live.show) { const T = showTime(live.show, wall()); live.show.loop = player.loop; if (!live.show.paused) live.show.start = wall() - Math.min(T, SHOW.total); soundShow(); sync(); } }
-  else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); }
+  else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); fitStage(); }
   else if (t.id === 'showSeek') t.blur();
 });

@@ -30,6 +30,17 @@ const hexRgb = h => {
 };
 const rgbHex = c => '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
 const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h; };
+/* A finger instead of a mouse, and a phone rather than a tablet. */
+const media1 = q => { try { return matchMedia(q).matches; } catch { return false; } };
+const touchy = () => media1('(pointer: coarse)');
+const isPhone = () => touchy() && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
+/* Keep the screen from sleeping while something is being watched. */
+let awake = null;
+function stayAwake(on) {
+  if (!on) { if (awake) awake.release().catch(() => {}); awake = null; return; }
+  if (!navigator.wakeLock || document.hidden || awake) return;
+  navigator.wakeLock.request('screen').then(w => { awake = w; w.addEventListener('release', () => { if (awake === w) awake = null; }); }).catch(() => { /* low battery: the screen may sleep */ });
+}
 const isHex = h => /^#[a-f\d]{6}$/i.test(h || '');
 
 /* ============================ 3. GEOMETRY ============================ */
