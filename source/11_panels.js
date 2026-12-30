@@ -139,7 +139,7 @@ function maskTab(l) {
 function designTab(l) {
   const list = Object.entries(D).filter(([, d]) => ui.cat === 'all' || d.cat === ui.cat), groups = CATS.filter(([c]) => list.some(([, d]) => d.cat === c));
   return `<div class="card">
-      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
+      <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['env', '3D'], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
       <div class="gal">${groups.map(([c, t]) => (groups.length > 1 ? `<h4>${t}</h4>` : '') + list.filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-design="${k}" class="${l.source === 'shader' && l.preset === k && !l.glsl ? 'on' : ''}" title="${esc(d.name)}"><canvas width="96" height="64" data-th="${k}"></canvas><span>${esc(d.name)}</span></button>`).join('')).join('')}</div>
       <label class="tick">Keep my colors when I switch<input type="checkbox" id="keepCol"${ui.keepColors ? ' checked' : ''}></label></div>
     <div class="card"><div class="head">Colors <span class="row">${['color', 'color2', 'color3'].map((k, i) => `<input type="color" data-col="${k}" value="${l[k]}" aria-label="Color ${i + 1}">`).join('')}</span></div>
@@ -289,7 +289,7 @@ function fillThumbs() {
 }
 function stepThumbs(t) {
   const c = thumbQueue.shift();
-  if (c && c.isConnected) { const p = R.thumb(c.dataset.th, 96, 64, 7.3); if (p) thumbs.set(c.dataset.th, putThumb(c, p, 96, 64)); }
+  if (c && c.isConnected) { const p = R.thumb(c.dataset.th, 96, 64, 7.3); if (p) thumbs.set(c.dataset.th, putThumb(c, p, 96, 64)); else if (!R.ready(R.program(D[c.dataset.th].code))) thumbQueue.push(c); }
   if (thumbHover && thumbHover.isConnected) { const p = R.thumb(thumbHover.dataset.th, 96, 64, t % 1000); if (p) putThumb(thumbHover, p, 96, 64); }
 }
 insp.addEventListener('pointerover', e => { const b = e.target.closest('[data-design]'); thumbHover = b ? b.querySelector('canvas') : null; });
