@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="UM361X Studio">
+<meta name="theme-color" content="#0a0b0e">
 <title>UM361X Projection Studio</title>
 <meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. Includes a three minute show with music for one bare white wall. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
 <style id="studio-css">
@@ -20,7 +25,11 @@
 html, body {
   width: 100%; height: 100%; background: var(--app); color: var(--ink);
   font: 13px/1.4 var(--font); overflow: hidden; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none;
 }
+body { position: fixed; inset: 0; }
+#studio-root { width: 100%; height: 100%; height: 100dvh; }
+button, select, input, label, [role=button] { touch-action: manipulation; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
 [hidden] { display: none !important; }
@@ -196,33 +205,93 @@ input[type=color] { width: 36px; height: 28px; border: 1px solid var(--line); bo
 .chk small { grid-column: 2; color: var(--soft); font-size: 12px; margin-bottom: 5px; }
 
 /* Full-screen this window */
-body.present .bar, body.present .side, body.present #deck, body.present #hud, body.present .pop, body.present #banner { display: none !important; }
+body.present .bar, body.present .side, body.present #deck, body.present #hud, body.present .pop, body.present #banner, body.present #nav { display: none !important; }
+body.present #app { display: flex !important; padding: 0 !important; }
+body.present #work { margin: 0 !important; }
+body.present #stageWrap { flex: 1 1 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }
 body.present #stageWrap { background: #000; }
 body.present #stage { box-shadow: none; }
 body.present #overlay { cursor: none; }
-#exitPresent { display: none; position: fixed; top: 12px; right: 12px; z-index: 99; opacity: 0; transition: opacity .2s; }
-body.present #exitPresent { display: inline-flex; }
-body.present.moved #exitPresent { opacity: .95; }
+body.present.moved #overlay { cursor: default; }
+#presentBar { display: none; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; gap: 8px; align-items: center; padding: 8px; border-radius: 14px; background: rgba(18,20,26,.92); border: 1px solid #434c61; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 24px); }
+#presentInfo { padding: 0 8px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#presentInfo:empty { display: none; }
+#presentBar .btn { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+body.present #presentBar { display: flex; }
+body.present.moved #presentBar { opacity: 1; pointer-events: auto; }
 
 .phone { display: none !important; }
-@media (max-width: 1080px) {
-  .phone { display: inline-flex !important; }
-  .side { position: absolute; top: 0; bottom: 0; left: 0; transform: translateX(-102%); transition: transform .18s; z-index: 25; box-shadow: 10px 0 30px rgba(0,0,0,.6); max-width: 88vw; }
-  .side.right { left: auto; right: 0; transform: translateX(102%); }
-  .side.open { transform: none; }
-  .pop { left: 8px; }
+#nav { display: none; }
+@media (min-width: 2000px) {
+  .side { width: 330px; } .side.right { width: 430px; } .pop { left: 342px; width: 380px; }
+  .gal { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 560px; }
 }
-@media (max-width: 640px) {
-  .brand { display: none; }
-  .btn { min-height: 40px; padding: 8px 13px; font-size: 14px; }
-  .btn.s { min-height: 36px; }
-  .ic { width: 32px; height: 36px; }
-  select, input[type=text], input[type=number] { font-size: 16px; min-height: 38px; }
-  .tick { min-height: 34px; }
-  #fadeBox { width: 96px; }
-  .cue { min-width: 104px; min-height: 44px; }
-}
-@media (prefers-reduced-motion: reduce) { .side, #toast, #exitPresent { transition: none; } }
+
+/* ---- Phones, tablets and small windows ----
+   Picture first, one panel, and a tab bar. "beside" puts them next to each other when the screen is wider than tall.
+   layout() in 11c_screens.js sets the classes, and which panel is open is body[data-pane]. */
+body.compact .phone { display: inline-flex !important; }
+body.compact .wide { display: none !important; }
+body.compact #app { position: relative; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+body.compact header.bar { flex: 0 0 auto; height: 52px; padding: 0 10px; }
+@media (max-width: 360px) { body.compact .brand { display: none; } }
+body.compact .brand { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.compact header.bar .gap { min-width: 0; }
+body.compact #work { flex: 1 1 0; min-height: 0; flex-direction: column; }
+body.compact #nav { flex: 0 0 auto; display: flex; background: var(--panel); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); gap: 4px; }
+#nav button { flex: 1; min-width: 0; min-height: 50px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; padding: 4px 2px; }
+#nav button.on { background: var(--blue-soft); color: #dbeafe; }
+#nav svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.compact #stageWrap { order: -1; flex: 0 0 auto; width: 100%; height: min(48%, calc((100vw - 16px) / var(--shape, 1.3333) + 16px)); border-bottom: 1px solid var(--line); }
+body.compact #linkPill:not(.on):not(.bad) { display: none; }
+body.compact #hud, body.compact #monitor canvas, body.compact #monitor .head { display: none; }
+body.compact #monitor { background: var(--card); padding: 10px; }
+body.compact .side, body.compact .side.right, body.compact .pop, body.compact .tools, body.compact #deck { display: none; position: static; width: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; z-index: auto; flex: 1 1 0; height: auto; min-height: 0; min-width: 0; }
+body.compact[data-pane=layers] #left, body.compact[data-pane=edit] #right, body.compact[data-pane=pop] .pop:not([hidden]) { display: flex; }
+body.compact[data-pane=tools] .tools { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: stretch; gap: 8px; padding: 12px; overflow-y: auto; }
+body.compact .tools > * { flex: 1 1 40%; min-width: 0; }
+body.compact .tools .sep, body.compact .tools .gap { display: none; }
+body.compact .tools select { flex-basis: 100%; }
+body.compact[data-pane=scenes] #deck { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 12px; overflow-y: auto; }
+body.compact #cues { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; flex: none; overflow: visible; }
+body.compact .cue { min-width: 0; min-height: 52px; }
+body.compact .cue b { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+body.compact .cue kbd { display: none; }
+body.compact #fadeBox { width: 100%; }
+.scroll > *, .pop > * { flex: none; }
+body.compact #showPop [data-close] { display: none; }
+body.compact .scroll, body.compact .pop { padding: 12px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+body.compact .btn { min-height: 44px; padding: 8px 13px; font-size: 14px; }
+body.compact .btn.s { min-height: 40px; font-size: 13.5px; }
+body.compact .chips .btn.s { padding: 6px 12px; }
+body.compact .ic { width: 38px; height: 42px; }
+body.compact .ic svg { width: 18px; height: 18px; }
+body.compact .lay { padding: 5px 4px 5px 10px; }
+body.compact .lay .nm b { font-size: 14.5px; }
+body.compact .note, body.compact .f, body.compact .tick, body.compact .lay .nm i { font-size: 13.5px; }
+body.compact .head { font-size: 14px; }
+body.compact .tick { min-height: 44px; }
+body.compact input[type=checkbox] { width: 24px; height: 24px; }
+body.compact input[type=range] { height: 34px; }
+body.compact select, body.compact input[type=text], body.compact input[type=number], body.compact textarea { font-size: 16px !important; min-height: 44px; }   /* under 16px an iPhone zooms in on every tap */
+body.compact .code pre { font-size: 14px; line-height: 21px; } body.compact .code textarea { line-height: 21px; } body.compact .code { height: 300px; }
+body.compact input[type=color] { width: 48px; height: 44px; }
+body.compact .tabs button { min-height: 46px; font-size: 14px; padding: 8px 4px; }
+body.compact .gal { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: none; overflow: visible; }
+body.compact .pal { gap: 8px; } body.compact .pal button { width: 52px; height: 40px; }
+body.compact .acts button { min-height: 46px; align-items: center; font-size: 13.5px; }
+body.compact #toast { bottom: calc(76px + env(safe-area-inset-bottom)); font-size: 14px; width: max-content; }
+body.compact .pad { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+body.compact.beside header.bar { height: 48px; }
+body.compact.beside #work { flex-direction: row; margin-left: 68px; }
+body.compact.beside #banner { margin-left: 68px; }
+body.compact.beside #nav { position: absolute; left: env(safe-area-inset-left); top: calc(48px + env(safe-area-inset-top)); bottom: 0; width: 68px; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); overflow-y: auto; }
+body.compact.beside #nav button { flex: 0 1 62px; min-height: 40px; }
+body.compact.beside #stageWrap { flex: 1 1 0; width: auto; height: auto; min-width: 0; border-bottom: 0; }
+body.compact.beside #left, body.compact.beside #right, body.compact.beside .pop, body.compact.beside .tools, body.compact.beside #deck { flex: 0 0 clamp(270px, 38%, 380px); border-left: 1px solid var(--line); }
+body.compact.beside #cues { grid-template-columns: 1fr 1fr !important; }
+@media (prefers-reduced-motion: reduce) { #toast, #presentBar { transition: none; } }
 </style>
 </head>
 <body>
@@ -231,12 +300,10 @@ body.present.moved #exitPresent { opacity: .95; }
 <div id="output"><canvas id="outCanvas"></canvas></div>
 
 <div id="app">
-  <header class="bar">
+  <header class="bar" id="head">
     <span class="brand">UM361X Studio</span>
     <span class="pill" id="linkPill">Projector window closed</span>
     <span class="gap"></span>
-    <button class="btn phone" id="tglLeft">Layers</button>
-    <button class="btn phone" id="tglRight">Design</button>
     <select id="aspect" aria-label="Projector picture shape">
       <option value="4:3">4:3 native (1024×768)</option>
       <option value="16:9">16:9 (1024×576)</option>
@@ -245,11 +312,11 @@ body.present.moved #exitPresent { opacity: .95; }
     <button class="btn" id="saveBtn">Save</button>
     <button class="btn" id="loadBtn">Load</button>
     <input type="file" id="loadFile" accept=".json,application/json" hidden>
-    <button class="btn main" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
-    <button class="btn" id="presentBtn" title="Full-screen this window (F)">Present</button>
+    <button class="btn main wide" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
+    <button class="btn" id="presentBtn" title="Fill this screen with the picture (F)">Full view</button>
     <button class="btn go" id="outBtn" title="Open the clean window to drag onto the projector (P)">Projector Output</button>
   </header>
-  <div class="bar tools">
+  <div class="bar tools" id="tools">
     <button class="btn" id="addQuad">+ Surface</button>
     <button class="btn" id="addMask">+ Mask</button>
     <span class="sep"></span>
@@ -277,12 +344,14 @@ body.present.moved #exitPresent { opacity: .95; }
           <canvas id="preview" width="320" height="240"></canvas>
           <label class="tick">Laser dot while dragging<input type="checkbox" id="laser"></label>
         </div>
+        <div class="two phone" id="addRow"></div>
         <div class="head">Layers <small id="layerCount"></small></div>
         <div class="row wrap" id="layerTools">
           <button class="btn s" data-lt="up" title="Bring forward ( ] )">Up</button>
           <button class="btn s" data-lt="down" title="Send back ( [ )">Down</button>
           <button class="btn s" data-lt="dup" title="Duplicate (Ctrl+D)">Copy</button>
           <button class="btn s" data-lt="group" title="Group (Ctrl+G)">Group</button>
+          <button class="btn s phone" data-lt="multi">Pick several</button>
         </div>
         <div id="layers"></div>
         <div class="card">
@@ -323,8 +392,15 @@ body.present.moved #exitPresent { opacity: .95; }
     <label class="f" id="fadeBox"><span>Fade <output id="fadeOut"></output></span><input type="range" id="fade" min="0.5" max="5" step="0.1"></label>
     <button class="btn bad" id="blackBtn" title="Instant blackout (B)">Blackout</button>
   </footer>
+  <nav id="nav" aria-label="Panels">
+    <button data-nav="show"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>Show</button>
+    <button data-nav="layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>Layers</button>
+    <button data-nav="edit"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>Edit</button>
+    <button data-nav="scenes"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>Scenes</button>
+    <button data-nav="tools"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
+  </nav>
 </div>
-<button class="btn" id="exitPresent">Exit (Esc)</button>
+<div id="presentBar"><button class="btn" id="exitPresent">Exit</button><button class="btn main" id="presentPause" hidden>Pause</button><span id="presentInfo"></span></div>
 <div id="dialog" hidden><div role="dialog" aria-modal="true" id="dialogBody"></div></div>
 <div id="toast" role="status"></div>
 </div>
@@ -360,6 +436,17 @@ const hexRgb = h => {
 };
 const rgbHex = c => '#' + c.map(v => Math.round(clamp(v, 0, 1) * 255).toString(16).padStart(2, '0')).join('');
 const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h; };
+/* A finger instead of a mouse, and a phone rather than a tablet. */
+const media1 = q => { try { return matchMedia(q).matches; } catch { return false; } };
+const touchy = () => media1('(pointer: coarse)');
+const isPhone = () => touchy() && Math.min(screen.width || innerWidth, screen.height || innerHeight) < 600;
+/* Keep the screen from sleeping while something is being watched. */
+let awake = null;
+function stayAwake(on) {
+  if (!on) { if (awake) awake.release().catch(() => {}); awake = null; return; }
+  if (!navigator.wakeLock || document.hidden || awake) return;
+  navigator.wakeLock.request('screen').then(w => { awake = w; w.addEventListener('release', () => { if (awake === w) awake = null; }); }).catch(() => { /* low battery: the screen may sleep */ });
+}
 const isHex = h => /^#[a-f\d]{6}$/i.test(h || '');
 
 /* ============================ 3. GEOMETRY ============================ */
@@ -1324,7 +1411,7 @@ float ss(float a,float b,float x){ return smoothstep(a,b,x); }
 float hit(float t,float k){ return t<0.?0.:exp(-mod(t,BEAT)*k); }
 float h1(float n){ return fract(sin(n*91.17)*4375.85); }
 float hc(vec2 c){ return fract(sin(dot(c,vec2(41.31,289.17)))*4758.54); }
-vec2 stageP(vec2 uv){ return vec2((uv.x-.5)*u_aspect,.5-uv.y); }
+vec2 stageP(vec2 uv){ return vec2((uv.x-.5)*u_aspect,.5-uv.y)*max(1.,1.2/u_aspect); }   // on a tall screen, step back so the sides stay in view
 float melt(vec2 uv,float w){ vec2 q=abs(uv-.5)*vec2(u_aspect,1.), b=vec2(.5*u_aspect,.5); float R=.17; vec2 k=max(q-b+R,0.); float d=R-length(k); d+=(noise(uv*vec2(u_aspect,1.)*11.)-.5)*w*.22; d=ss(0.,w,d); return d*d*(1.6-.6*d); }
 float plaster(vec2 p){ return noise(p*9.)*.6+noise(p*31.)*.28+noise(p*83.)*.12; }
 vec3 film(vec3 c){ c=max(c,0.)*.78; c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); c=pow(clamp(c,0.,1.),vec3(.50)); float l=dot(c,vec3(.3,.59,.11)); return clamp(mix(vec3(l),c,1.22),0.,1.); }
@@ -1515,7 +1602,7 @@ vec3 jelly(vec2 p,float t,float k){
 }
 vec3 design(vec2 uv){
   vec2 p=stageP(uv); float t=mod(u_time,26.6), b=t/BAR;
-  float lvl=-.62+1.35*ss(.1,4.2,b), wave=.020*sin(p.x*9.+t*2.6)+.012*sin(p.x*17.-t*3.4)+.03*sin(p.x*2.7+t*1.4), line=lvl+wave-p.y;
+  float tall=max(1.,1.2/u_aspect), lvl=(-.62+1.35*ss(.1,4.2,b))*tall, wave=.020*sin(p.x*9.+t*2.6)+.012*sin(p.x*17.-t*3.4)+.03*sin(p.x*2.7+t*1.4), line=lvl+wave-p.y;
   float deep=ss(3.4,6.,b); vec3 c=vec3(0.); float under=ss(-.002,.002,line);
   if(deep<1.){ vec2 q=p; if(line>0.) q+=vec2(sin(p.y*22.+t*2.7),cos(p.x*19.+t*2.2))*.011*ss(0.,.12,line); c=hall(q,t+38.4); }
   float fog=1.-exp(-max(line,0.)*2.4); vec3 sea=mix(vec3(.02,.26,.38)*(1.-.45*deep),vec3(.002,.018,.075),sat(.45-p.y*.8+deep*.30));
@@ -2598,6 +2685,7 @@ if (IS_OUTPUT) {
   });
   addEventListener('resize', () => { size(); report(); });
   addEventListener('pagehide', () => send({ type: 'OUT_CLOSED' }));
+  stayAwake(true); document.addEventListener('visibilitychange', () => stayAwake(true));
   size(); send({ type: 'OUT_READY' });
   requestAnimationFrame(frame);
   return;
@@ -2690,6 +2778,7 @@ function linkState() {
 setInterval(() => { linkState(); post({ type: 'PING', t: wall() }); }, 1000);
 
 async function openOutput() {
+  if (isPhone()) { phoneOutput(); return; }
   if (linked() && out.win && !out.win.closed) { out.win.focus(); toast('The projector window is already open'); return; }
   let w = null;
   try { w = window.open(location.href.split('#')[0] + '#output', 'um361x_projector_output', 'popup,width=1024,height=768'); } catch { /* blocked */ }
@@ -2714,7 +2803,7 @@ function cannotOpen() {
 /* This file, exactly as it was before the page started. */
 function offlineCopy() {
   const s = '</' + 'script>';
-  return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>UM361X Projection Studio</title>\n<style id="studio-css">${PRISTINE.css}</style>\n</head>\n<body>\n${PRISTINE.root}\n<script id="studio-js">${PRISTINE.js}${s}\n</body>\n</html>\n`;
+  return `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<title>UM361X Projection Studio</title>\n<style id="studio-css">${PRISTINE.css}</style>\n</head>\n<body>\n${PRISTINE.root}\n<script id="studio-js">${PRISTINE.js}${s}\n</body>\n</html>\n`;
 }
 async function saveFile(name, text, type) {
   const blob = new Blob([text], { type });
@@ -2932,12 +3021,18 @@ const stage = { w: 1, h: 1, dpr: 1 };
 let guide = null, drag = null, hover = null;
 const native = () => (doc.aspect === '4:3' ? { w: 1024, h: 768 } : doc.aspect === '16:9' ? { w: 1024, h: 576 } : out.stat ? { w: out.stat.w, h: out.stat.h } : { w: Math.round(stage.w), h: Math.round(stage.h) });
 
+/* The show on the whole picture, or one design being watched, may take the shape of this screen. Never while a projector window is open. */
+const filling = () => document.body.classList.contains('present') && !linked() && !!(ui.watch || (live.show && !live.show.surface));
 function fitStage() {
-  const box = $('stageWrap').getBoundingClientRect(), pad = document.body.classList.contains('present') ? 0 : 26;
-  const f = fitSize(doc.aspect, Math.max(160, box.width - pad), Math.max(120, box.height - pad), out.stat ? out.stat.ratio : 0);
+  const full = document.body.classList.contains('present'), box = $('stageWrap').getBoundingClientRect(), pad = full ? 0 : document.body.classList.contains('compact') ? 16 : 26;
+  const W = Math.max(160, box.width - pad), H = Math.max(120, box.height - pad);
+  /* Watching one thing on this screen: use all of it, but never thinner than 3 to 4, or the sides would be lost. */
+  const f = filling() ? fitSize('fill', W, H, clamp(W / H, 0.75, 3)) : fitSize(doc.aspect, W, H, out.stat ? out.stat.ratio : 0);
   stage.w = f.w; stage.h = f.h; stage.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  /* Sharp enough, and no more: a phone or a 4K screen has far more pixels than the projector's 1024 by 768. */
+  const most = touchy() ? 1.0e6 : 2.4e6, fine = pace.q * Math.min(1, Math.sqrt(most / (f.w * f.h * stage.dpr * stage.dpr)));
   $('stage').style.width = f.w + 'px'; $('stage').style.height = f.h + 'px';
-  R.resize(Math.max(2, Math.round(f.w * stage.dpr * pace.q)), Math.max(2, Math.round(f.h * stage.dpr * pace.q)));
+  R.resize(Math.max(2, Math.round(f.w * stage.dpr * fine)), Math.max(2, Math.round(f.h * stage.dpr * fine)));
   over.width = Math.round(f.w * stage.dpr); over.height = Math.round(f.h * stage.dpr);
   prev.width = 320; prev.height = Math.round((320 * f.h) / f.w);
   placeCamera(); hud();
@@ -2954,7 +3049,7 @@ function hud() {
   if (cam.align) t = 'Drag the 4 pins onto the picture corners the camera sees';
   else if (s.length) {
     const l = s[0], pins = ui.pins.size;
-    t = `<b>${esc(s.length > 1 ? s.length + ' layers' : l.name)}</b> · arrow keys move ${pins ? (pins > 1 ? pins + ' pins' : 'pin ' + pinName(l, [...ui.pins][0])) : 'the whole ' + (s.length > 1 ? 'selection' : l.type === 'mask' ? 'mask' : 'surface')}`;
+    t = `<b>${esc(s.length > 1 ? s.length + ' layers' : l.name)}</b> · ${touchy() ? 'drag moves' : 'arrow keys move'} ${pins ? (pins > 1 ? pins + ' pins' : 'pin ' + pinName(l, [...ui.pins][0])) : 'the whole ' + (s.length > 1 ? 'selection' : l.type === 'mask' ? 'mask' : 'surface')}`;
     if (l.type === 'quad' && l.warp === 'quad' && !isConvex(l.points)) t += ' · corners are crossed';
   }
   $('hudSel').innerHTML = t;
@@ -3095,9 +3190,9 @@ function choose(l, add, alone) {
 }
 
 over.addEventListener('pointerdown', e => {
-  if (document.body.classList.contains('present') || e.button > 0) return;
+  if (document.body.classList.contains('present')) { wakeBar(true); return; }
+  if (e.button > 0) return;
   if (document.activeElement && document.activeElement.blur && document.activeElement !== document.body) document.activeElement.blur();
-  closeSides();
   const p = at(e), touch = e.pointerType === 'touch', reach = touch ? 26 : 15;
   try { over.setPointerCapture(e.pointerId); } catch { /* fine without */ }
   if (cam.align) { let b = -1, bd = 60; cam.pins.forEach((q, i) => { const d = px(p, q); if (d < bd) { bd = d; b = i; } }); if (b >= 0) drag = { kind: 'cam', i: b }; return; }
@@ -3119,7 +3214,7 @@ over.addEventListener('pointerdown', e => {
     drag = { kind: 'pin', id: edge.l.id, i: edge.i + 1, grab: { x: 0, y: 0 }, start: clone(edge.l.points), at: { x: edge.x, y: edge.y }, was, moved: true };
     pushUndo(was); changed(); return;
   }
-  const l = layerAt(p), add = e.shiftKey || e.ctrlKey || e.metaKey;
+  const l = layerAt(p), add = e.shiftKey || e.ctrlKey || e.metaKey || ui.multi;
   if (l) {
     if (add || !ui.sel.includes(l.id)) choose(l, add, e.altKey);
     else { ui.sel = [l.id, ...ui.sel.filter(i => i !== l.id)]; ui.pins.clear(); }
@@ -3257,7 +3352,7 @@ function paintLight() { hud(); pinFields(); }
 function paintLayers() {
   const s = selected(), box = $('layers');
   $('layerCount').textContent = doc.layers.length || '';
-  box.innerHTML = [...doc.layers].reverse().map(l => `<div class="lay${l.type === 'mask' ? ' mask' : ''}${ui.sel.includes(l.id) ? ' on' : ''}" data-id="${esc(l.id)}" draggable="true">
+  box.innerHTML = [...doc.layers].reverse().map(l => `<div class="lay${l.type === 'mask' ? ' mask' : ''}${ui.sel.includes(l.id) ? ' on' : ''}" data-id="${esc(l.id)}"${touchy() ? '' : ' draggable="true"'}>
     <span class="sw" style="background:${l.type === 'mask' ? '#fb7185' : `linear-gradient(${l.color},${l.color2})`}"></span>
     <span class="nm"><b>${esc(l.name)}</b><i>${l.group ? 'Grouped · ' : ''}${esc(srcName(l))}</i></span>
     ${l.type === 'quad' ? `<button class="ic${l.solo ? ' hot' : ' dim'}" data-a="solo" title="Solo: project only this surface" aria-pressed="${l.solo}">S</button>` : ''}
@@ -3277,7 +3372,7 @@ $('layers').addEventListener('click', e => {
     edit(() => { if (a === 'vis') l.visible = !l.visible; else if (a === 'lock') l.locked = !l.locked; else l.solo = !l.solo; });
     return;
   }
-  choose(l, e.shiftKey || e.ctrlKey || e.metaKey, e.altKey); paint();
+  choose(l, e.shiftKey || e.ctrlKey || e.metaKey || ui.multi, e.altKey); paint();
 });
 let dragRow = null;
 $('layers').addEventListener('dragstart', e => { const r = e.target.closest('.lay'); if (r) { dragRow = r.dataset.id; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', r.dataset.id); } catch { /* old browsers */ } } });
@@ -3360,18 +3455,20 @@ function paintInspector() {
   pinFields(); insp.scrollTop = keep;
 }
 const nameRow = l => `<div class="row"><input type="text" id="lname" value="${esc(l.name)}" maxlength="60" aria-label="Name" style="flex:1"></div>`;
+/* Arrow buttons for fingers: the selected point, or the whole layer, by one projector pixel. */
+const padHtml = `<div class="pad phone">${[['←', -1, 0, 'left'], ['↑', 0, -1, 'up'], ['↓', 0, 1, 'down'], ['→', 1, 0, 'right']].map(([t, x, y, n]) => `<button class="btn s" data-nudge="${x},${y}" aria-label="Move ${n} one pixel">${t}</button>`).join('')}</div>`;
 function maskTab(l) {
   return `<div class="card">${nameRow(l)}
       <label class="tick">Invert: project only inside<input type="checkbox" data-c="invert"${l.invert ? ' checked' : ''}></label>
       ${rng(l, 'feather')}</div>
     <div class="card"><div class="head">Points <small>${l.points.length} of ${MAX_MASK_PTS}</small></div>
       <p class="note">Click an edge on the stage to add a point there. Select a point and press Delete to remove it.</p>
-      <div class="row"><button class="btn s grow" data-do="addPt">Add point</button><button class="btn s grow" data-do="delPt">Remove point</button></div>
+      <div class="row"><button class="btn s grow" data-do="addPt">Add point</button><button class="btn s grow" data-do="delPt">Remove point</button></div>${padHtml}
       <div class="pins" id="pins"></div></div>`;
 }
 function designTab(l) {
   const list = Object.entries(D).filter(([, d]) => ui.cat === 'all' || d.cat === ui.cat), groups = CATS.filter(([c]) => list.some(([, d]) => d.cat === c));
-  return `<div class="card">
+  return `<button class="btn phone" data-do="watch">See this design full screen</button><div class="card">
       <div class="chips">${[['all', 'All ' + Object.keys(D).length], ['env', '3D'], ['arch', 'Minimal'], ['depth', 'Depth'], ['party', 'Party'], ['show', 'Wall show'], ['util', 'Utility']].map(([k, t]) => `<button class="btn s${ui.cat === k ? ' on' : ''}" data-cat="${k}">${t}</button>`).join('')}</div>
       <div class="gal">${groups.map(([c, t]) => (groups.length > 1 ? `<h4>${t}</h4>` : '') + list.filter(([, d]) => d.cat === c).map(([k, d]) => `<button data-design="${k}" class="${l.source === 'shader' && l.preset === k && !l.glsl ? 'on' : ''}" title="${esc(d.name)}"><canvas width="96" height="64" data-th="${k}"></canvas><span>${esc(d.name)}</span></button>`).join('')).join('')}</div>
       <label class="tick">Keep my colors when I switch<input type="checkbox" id="keepCol"${ui.keepColors ? ' checked' : ''}></label></div>
@@ -3418,7 +3515,7 @@ function shapeTab(l) {
     <div class="card"><div class="head">Light on this surface <button class="btn s" data-do="resetCal">Reset</button></div>
       ${rng(l, 'cal.bright')}${rng(l, 'cal.gamma')}${rng(l, 'cal.black')}
       <p class="note">In a lit room, raise gamma until shadow detail shows. Lower black level to deepen the darks.</p></div>
-    <div class="card"><div class="head">${m ? 'Selected point' : 'Corners'} <small>projector px</small></div><div class="pins" id="pins"></div></div>
+    <div class="card"><div class="head">${m ? 'Selected point' : 'Corners'} <small>projector px</small></div>${padHtml}<div class="pins" id="pins"></div></div>
     <button class="btn s" data-do="alignScenes">Use this alignment in every scene</button>`;
 }
 
@@ -3434,6 +3531,7 @@ function pinFields() {
 }
 
 /* ---- One set of listeners for the whole inspector ---- */
+insp.addEventListener('click', e => { const n = e.target.dataset && e.target.dataset.nudge; if (n) nudge(...n.split(',').map(Number)); });
 const kin = () => { const l = primary(); return l ? selected().filter(x => x.type === l.type) : []; };
 const quads = () => selected().filter(l => l.type === 'quad');
 insp.addEventListener('input', e => {
@@ -3483,6 +3581,7 @@ insp.addEventListener('click', e => {
   else if (s.do && ACT[s.do]) ACT[s.do](l);
 });
 const ACT = {
+  watch: l => present(true, l.id),
   audio: () => togglePop('audioPop', true),
   useDesign: () => edit(() => { for (const x of quads()) x.source = 'shader'; }),
   pickFile: () => $('mediaFile').click(),
@@ -3662,7 +3761,7 @@ function necConnect() {
     else if (m.type === 'done') { nec.busy = ''; if (!m.ok) { nec.why = m.error; toast(m.error); } else nec.why = ''; }
     paintNec();
   };
-  ws.onclose = () => { if (!nec.why) nec.why = nec.state === 'on' ? 'The bridge stopped.' : 'The bridge is not running on this computer.'; nec.state = 'off'; nec.busy = ''; nec.ws = null; paintNec(); };
+  ws.onclose = () => { if (!nec.why) nec.why = nec.state === 'on' ? 'The bridge stopped.' : isPhone() ? 'No bridge on this phone. It runs on a computer, so open the studio there.' : 'No answer from the bridge. Check that it is running' + (location.protocol === 'https:' ? ', and if the browser asks to reach your local network, choose Allow.' : ' on this computer.'); nec.state = 'off'; nec.busy = ''; nec.ws = null; paintNec(); };
 }
 function necSend(m) { if (nec.state !== 'on') return; nec.busy = m.cmd; nec.why = ''; nec.ws.send(JSON.stringify(m)); paintNec(); }
 const ECO = [['off', 'Off, 100%'], ['auto', 'Auto'], ['normal', 'Normal, about 80%'], ['eco', 'Eco, about 60%']];
@@ -3773,6 +3872,10 @@ function soundShow() {
 async function playShow(from = 0) {
   if (player.busy) return;
   player.busy = true; paintShow();
+  /* On a small screen with no projector window, the show is watched right here. Asked for now, while the tap still counts. */
+  const here = document.body.classList.contains('compact') && !linked();
+  if (here) { ui.watch = null; present(true); $('presentInfo').textContent = 'Getting ready…'; wakeBar(true); }
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iPhones: the silent switch also silences the show */ }
   try {
     /* Sound may only start from a press, so wake it before anything else. */
     if (player.sound && !player.ctx) try { player.ctx = new (window.AudioContext || window.webkitAudioContext)(); player.gain = player.ctx.createGain(); player.gain.gain.value = player.vol; player.gain.connect(player.ctx.destination); } catch { player.ctx = null; }
@@ -3781,28 +3884,31 @@ async function playShow(from = 0) {
     if (R.gl) for (const a of SHOW) R.program(D[a.key].code);
     for (let i = 0; R.gl && i < 100 && SHOW.some(a => !R.ready(R.program(D[a.key].code))); i++) await new Promise(f => setTimeout(f, 50));
   } finally { player.busy = false; }
+  if (here && !document.body.classList.contains('present')) { paintShow(); return; }      // Exit was pressed while it got ready
   const s = $('showOn'), surface = s && s.value ? s.value : null;
   live.blackout = false; live.fade = null;
   live.show = { start: wall() + 0.6 - from, paused: false, at: 0, loop: player.loop, surface };
-  player.act = -1; soundShow(); sync(); paint(); paintShow();
+  player.act = -1; soundShow(); sync(); paint(); paintShow(); fitStage(); if (document.body.classList.contains('present')) wakeBar();
   if (player.sound && player.state === 'failed') toast('The music could not be made here, so the show is silent');
 }
 function pauseShow() {
   const h = live.show; if (!h) return;
   const T = showTime(h, wall());
   if (h.paused) { h.start = wall() - h.at; h.paused = false; } else { h.at = T; h.paused = true; }
-  soundShow(); sync(); paintShow();
+  soundShow(); sync(); paintShow(); presentLabel();
 }
 function seekShow(T) {
   const h = live.show; if (!h) { playShow(T); return; }
   if (h.paused) h.at = T; else h.start = wall() - T;
   soundShow(); sync(); showTick(wall(), true);
 }
-function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint(); paintShow(); }
+function stopShow() { hush(); live.show = null; player.act = -1; sync(); paint(); paintShow(); presentLabel(); fitStage(); }
+/* A phone stops the sound when you look away. Pick it up again at the right place. */
+document.addEventListener('visibilitychange', () => { if (!document.hidden && live.show && !live.show.paused && player.ctx) player.ctx.resume().then(soundShow).catch(() => {}); });
 const clock = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function showTick(t, force) {
   const T = clamp(showTime(live.show, t), 0, SHOW.total), i = T >= SHOW.total ? SHOW.length : showAct(T);
-  if (i !== player.act) { player.act = i; paintShow(); }
+  if (i !== player.act) { player.act = i; paintShow(); presentLabel(); if (i === SHOW.length) wakeBar(true); }
   if ($('showPop').hidden || !$('showSeek')) return;
   const k = Math.floor(T * 4); if (k === player.tick && !force) return; player.tick = k;
   if (document.activeElement !== $('showSeek') || force) $('showSeek').value = T;
@@ -3814,9 +3920,9 @@ function paintShow() {
   if (player.state === 'none' && player.sound) makeScore();
   const h = live.show, T = h ? clamp(showTime(h, wall()), 0, SHOW.total) : 0, over = h && T >= SHOW.total, now = h && !over ? showAct(T) : -1, was = $('showOn') ? $('showOn').value : '';
   box.innerHTML = `<div class="head">White wall show <button class="btn s" data-close>Close</button></div>
-    <p class="note">Three minutes for one bare wall, with its own music. Dim the room and let the picture fill the wall.</p>
+    <p class="note">Three minutes for one bare wall, with its own music. ${document.body.classList.contains('compact') && !linked() ? 'Turn the phone or tablet sideways for the biggest picture. Tap the picture for controls.' + (isPhone() && !canFull() && !FRAMED && !navigator.standalone ? ' To lose the address bar too: Share, then Add to Home Screen, and open it from there.' : '') : 'Dim the room and let the picture fill the wall.'}</p>
     <div class="row">${!h || over ? `<button class="btn go grow" data-show="play"${player.busy ? ' disabled' : ''}>${player.busy ? 'Getting ready…' : over ? 'Play again' : 'Play the show'}</button>` : `<button class="btn main grow" data-show="pause">${h.paused ? 'Resume' : 'Pause'}</button>`}${h ? '<button class="btn" data-show="stop">Stop</button>' : ''}</div>
-    ${linked() ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
+    ${linked() || document.body.classList.contains('compact') ? '' : '<button class="btn" data-show="open">Open the projector window</button>'}
     <label class="f"><span>Time <output id="showClock">${clock(T)} of ${clock(SHOW.total)}</output></span><input type="range" id="showSeek" min="0" max="${SHOW.total}" step="0.1" value="${T}" aria-label="Place in the show"></label>
     <div class="acts">${SHOW.map((a, i) => `<button data-act="${i}" class="${i === now ? 'on' : ''}">${a.name}<small>${clock(a.at)}</small></button>`).join('')}</div>
     <label class="tick">Music<input type="checkbox" id="showSound"${player.sound ? ' checked' : ''}></label>
@@ -3837,18 +3943,91 @@ $('showPop').addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'showSound') { player.sound = t.checked; if (!t.checked) hush(); else if (live.show && !player.ctx) { const T = showTime(live.show, wall()); playShow(T); return; } else soundShow(); paintShow(); }
   else if (t.id === 'showLoop') { player.loop = t.checked; if (live.show) { const T = showTime(live.show, wall()); live.show.loop = player.loop; if (!live.show.paused) live.show.start = wall() - Math.min(T, SHOW.total); soundShow(); sync(); } }
-  else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); }
+  else if (t.id === 'showOn' && live.show) { live.show.surface = t.value || null; sync(); fitStage(); }
   else if (t.id === 'showSeek') t.blur();
 });
+
+/* ============================ 18c. ANY SCREEN: LAYOUT AND FULL VIEW ============================
+   Wide windows keep three columns. Anything smaller gets the picture, one panel and a tab bar.
+   The same buttons are used in both, moved to where they fit, so nothing exists twice. */
+const HOME = [['aspect', 'head'], ['saveBtn', 'head'], ['loadBtn', 'head'], ['outBtn', 'head'], ['addQuad', 'tools'], ['addMask', 'tools'], ['undo', 'tools'], ['redo', 'tools'], ['tools', 'app'], ['deck', 'app']]
+  .map(([id, box]) => ({ e: $(id), box, mark: null }));
+for (const h of HOME) { h.mark = document.createComment(h.e.id); h.e.after(h.mark); }          // remembers the place in the wide layout
+function layout(first) {
+  const w = innerWidth, h = innerHeight, small = w < 1100 || h < 480, side = small && w > h * 1.05, c = document.body.classList, was = c.contains('compact');
+  c.toggle('compact', small); c.toggle('beside', side);
+  if (small !== was || first === true) {
+    if (small) {
+      const head = $('head'), full = $('presentBtn');
+      head.prepend($('undo'), $('redo')); $('addRow').append($('addQuad'), $('addMask'));
+      $('tools').append($('aspect'), $('saveBtn'), $('loadBtn'), $('outBtn')); $('work').append($('tools'), $('deck'));
+      full.classList.add('main');
+      if (!document.body.dataset.pane) { document.querySelectorAll('.pop').forEach(p => { p.hidden = true; }); togglePop('showPop', true); } else setPane(document.body.dataset.pane);
+    } else { for (const x of [...HOME].reverse()) x.mark.before(x.e); $('presentBtn').classList.remove('main'); }
+  }
+  document.documentElement.style.setProperty('--shape', doc.aspect === '16:9' ? 1.7778 : 1.3333);
+  fitStage();
+}
+function setPane(p) {
+  document.body.dataset.pane = p;
+  if (p !== 'pop') document.querySelectorAll('.pop').forEach(x => { x.hidden = true; });
+  const at = p === 'pop' ? ($('showPop').hidden ? 'tools' : 'show') : p;
+  document.querySelectorAll('#nav [data-nav]').forEach(b => { b.classList.toggle('on', b.dataset.nav === at); b.setAttribute('aria-current', b.dataset.nav === at); });
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; if (b.dataset.nav === 'show') togglePop('showPop', true); else setPane(b.dataset.nav); });
+
+/* ---- Full view: this screen becomes the picture ---- */
+/* Watching one design draws only that design, edge to edge, in this window. The project and the projector are untouched. */
+const watched = pic => {
+  const l = ui.watch && document.body.classList.contains('present') && doc.layers.find(x => x.id === ui.watch);
+  return l ? { ...pic, show: null, black: false, fade: null, layers: [{ ...l, points: rect(0, 0, 1, 1), warp: 'quad', mesh: null, visible: true, solo: false, opacity: 1 }] } : pic;
+};
+const canFull = () => document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+function present(on, watch = null) {
+  ui.watch = on ? watch : null;
+  document.body.classList.toggle('present', on);
+  if (on) {
+    const e = document.documentElement, go = canFull();
+    if (go) { const p = go.call(e); if (p && p.catch) p.catch(() => {}); }
+  } else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  stayAwake(on); presentLabel(); wakeBar(on); fitStage(); setTimeout(layout, 120);
+}
+function leaveFull() { if (live.show && document.body.classList.contains('compact')) stopShow(); present(false); }
+function presentLabel() {
+  const h = live.show, T = h ? showTime(h, wall()) : 0, over = h && T >= SHOW.total, l = ui.watch && doc.layers.find(x => x.id === ui.watch);
+  $('presentPause').hidden = !h; $('presentPause').textContent = over ? 'Play again' : h && h.paused ? 'Resume' : 'Pause';
+  $('presentInfo').textContent = h ? (over ? '' : SHOW[showAct(Math.max(0, T))].name) : l ? srcName(l) : '';
+}
+/* The buttons appear with a tap or a move of the mouse, then get out of the way. */
+let barTimer = 0;
+function wakeBar(on) {
+  const c = document.body.classList; if (!c.contains('present')) { c.remove('moved'); return; }
+  c.toggle('moved', on !== false); clearTimeout(barTimer);
+  barTimer = setTimeout(() => { if (!(live.show && (live.show.paused || showTime(live.show, wall()) >= SHOW.total)) && !player.busy) c.remove('moved'); }, 3000);
+}
+addEventListener('mousemove', () => wakeBar(true)); $('presentBar').addEventListener('pointerdown', () => wakeBar(true));
+$('presentBtn').onclick = () => present(true); $('exitPresent').onclick = leaveFull;
+$('presentPause').onclick = () => { if (live.show && showTime(live.show, wall()) >= SHOW.total) playShow(); else pauseShow(); wakeBar(true); };
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) leaveFull(); else setTimeout(layout, 80); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('present')) stayAwake(true); });
+
+function phoneOutput() {
+  showDialog(`<h2>A phone has one screen to give</h2>
+    <p>It can't open a second, clean window for the projector. There are two good ways round that.</p>
+    <ol><li><b>Plug the phone into the projector.</b> Use a USB-C or Lightning to HDMI adapter into HDMI 1. The projector copies the phone, so turn it sideways and use <b>Full view</b>, or play the show.</li>
+    <li><b>Line up the wall from a computer.</b> Open this page in Chrome or Edge there, and <b>Projector Output</b> gives the wall its own window.</li></ol>
+    <div class="row wrap"><button class="btn main" data-do="full">Full view here</button><button class="btn" data-do="close">Close</button></div>`, { full: () => { closeDialog(); present(true); } });
+}
 
 /* ============================ 19. BUTTONS, KEYS, FRAME LOOP ============================ */
 function togglePop(id, on) {
   for (const p of ['camPop', 'audioPop', 'necPop', 'showPop']) if (p !== id) $(p).hidden = true;
   const e = $(id); e.hidden = on === undefined ? !e.hidden : !on;
+  if (document.body.classList.contains('compact')) { if (e.hidden) setPane(id === 'showPop' ? 'layers' : 'tools'); else setPane('pop'); }
   if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec, showPop: paintShow })[id]();
 }
 document.querySelectorAll('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
-$('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); e.target.closest('.pop').hidden = true; } });
+$('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); togglePop(e.target.closest('.pop').id, false); } });
 function setBlackout(on) { live.blackout = on; sync(); paint(); toast(on ? 'Blackout on' : 'Blackout off'); }
 const flip = k => { ui[k] = !ui[k]; paint(); };
 $('addQuad').onclick = () => addLayer(false); $('addMask').onclick = () => addLayer(true);
@@ -3861,12 +4040,8 @@ $('outBtn').onclick = openOutput; $('checkBtn').onclick = systemCheck; $('helpBt
 $('saveBtn').onclick = exportProject; $('loadBtn').onclick = () => $('loadFile').click();
 $('loadFile').onchange = e => { if (e.target.files[0]) importProject(e.target.files[0]); e.target.value = ''; };
 $('bannerX').onclick = () => { $('banner').hidden = true; fitStage(); };
-$('layerTools').onclick = e => { const k = e.target.dataset.lt; if (k === 'up') order(1); else if (k === 'down') order(-1); else if (k === 'dup') duplicate(); else if (k === 'group') group(); };
+$('layerTools').onclick = e => { const k = e.target.dataset.lt; if (k === 'up') order(1); else if (k === 'down') order(-1); else if (k === 'dup') duplicate(); else if (k === 'group') group(); else if (k === 'multi') { ui.multi = !ui.multi; e.target.classList.toggle('on', ui.multi); toast(ui.multi ? 'Tap each layer you want' : 'One at a time again'); } };
 document.querySelectorAll('[data-room]').forEach(b => { b.onclick = () => { edit(() => { doc.layers = buildRoom(b.dataset.room); doc.black = false; doc.scene = null; ui.sel = [doc.layers[0].id]; ui.pins.clear(); }); toast(b.textContent + ' loaded. Undo brings the last stage back.'); }; });
-function closeSides() { $('left').classList.remove('open'); $('right').classList.remove('open'); }
-$('tglLeft').onclick = () => { const o = $('left').classList.contains('open'); closeSides(); if (!o) $('left').classList.add('open'); };
-$('tglRight').onclick = () => { const o = $('right').classList.contains('open'); closeSides(); if (!o) $('right').classList.add('open'); };
-
 /* Drop a video, a picture or a saved project anywhere on the page. */
 addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 addEventListener('drop', e => {
@@ -3877,17 +4052,6 @@ addEventListener('drop', e => {
   if (!t.length) { toast('Drop it onto a surface'); return; }
   ui.sel = t.map(x => x.id); ui.tab = 'source'; loadFile(f, t);
 });
-
-function present(on) {
-  document.body.classList.toggle('present', on);
-  if (on) { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
-  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  setTimeout(fitStage, 80);
-}
-$('presentBtn').onclick = () => present(true); $('exitPresent').onclick = () => present(false);
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) present(false); else setTimeout(fitStage, 80); });
-let stillTimer = 0;
-addEventListener('mousemove', () => { if (!document.body.classList.contains('present')) return; document.body.classList.add('moved'); clearTimeout(stillTimer); stillTimer = setTimeout(() => document.body.classList.remove('moved'), 1500); });
 
 /* Keys that also work from the projector window. */
 function hotkey(k) {
@@ -3900,7 +4064,7 @@ function hotkey(k) {
 addEventListener('keydown', e => {
   const t = e.target, tn = t.tagName, typing = tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes(t.type));
   if (!$('dialog').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDialog(); } return; }
-  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
+  if (e.key === 'Escape') { if (document.body.classList.contains('present')) leaveFull(); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
   if (typing) return;
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   const go = fn => { e.preventDefault(); fn(); };
@@ -3921,7 +4085,8 @@ addEventListener('keydown', e => {
   else if (k === 'f') go(() => present(!document.body.classList.contains('present'))); else if (k === 'p') openOutput();
   else if (k === ' ' && tn !== 'BUTTON' && !t.dataset.sc) { const v = quads().filter(l => l.source === 'video'); if (v.length) go(() => ACT.play(v[0])); }
 });
-addEventListener('resize', fitStage);
+addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (Math.abs(visualViewport.scale - 1) < 0.01) layout(); });
 
 let secondTick = 0, evenFrame = false;
 function frame(now) {
@@ -3931,7 +4096,7 @@ function frame(now) {
   R.stale = false;
   const t = wall();
   audioFrame();
-  const pic = picture(); pic.laser = null; pic.pattern = false;
+  const pic = watched(picture()); pic.laser = null; pic.pattern = false;
   R.draw(pic, t);
   drawOverlay();
   evenFrame = !evenFrame;
@@ -3950,9 +4115,9 @@ function frame(now) {
 if (!R.gl) banner('This browser has no WebGL2, so nothing can be drawn. Turn on hardware acceleration, or open the studio in Chrome or Edge.');
 if (!storageOk) banner('This browser is not letting the studio autosave. Use Save to keep your project as a file.');
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
-fitStage(); paint(); sync(); save();
+layout(true); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, playShow, pauseShow, stopShow, seekShow, renderScore };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

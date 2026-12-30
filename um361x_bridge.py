@@ -6,7 +6,8 @@
 
 Optional. The studio works without it. Python 3.8 or newer, nothing to install.
 
-It listens on this computer only (127.0.0.1:8742), asks each page for the pairing code it prints,
+It listens on this computer only (127.0.0.1:8742), answers only the studio opened as a file or from its
+own website, asks each page for the pairing code it prints,
 and sends NEC's published control commands to the projector's TCP port 7142.
 To power on over the network, the projector's Standby Mode must be set to Network Standby.
 """
@@ -23,6 +24,8 @@ import sys
 import time
 from pathlib import Path
 
+# The studio's own website. A browser names only the site, so this covers every page on it, never one page.
+SITES = {"https://claws02.github.io"}
 SETTINGS = Path(__file__).resolve().with_name("um361x_bridge.json")
 
 # ---------------------------------------------------------------- NEC protocol
@@ -220,11 +223,11 @@ class Bridge:
                 self.clients.discard(w)
 
     def allowed(self, h):
-        """Only pages opened from this computer, addressed by this computer's own name."""
+        """Only pages opened from this computer, or from the one website in SITES. Each still has to give the code."""
         local = {"127.0.0.1", "localhost"}
         origin = h.get("origin", "")
         name = origin.split("://", 1)[-1].rsplit(":", 1)[0] if origin.startswith("http://") else ""
-        return h.get("host", "").rsplit(":", 1)[0] in local and (origin in ("null", "file://") or name in local)
+        return h.get("host", "").rsplit(":", 1)[0] in local and (origin in ("null", "file://") or origin in SITES or name in local)
 
     async def serve(self, reader, writer):
         try:

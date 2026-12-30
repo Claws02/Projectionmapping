@@ -2,7 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="UM361X Studio">
+<meta name="theme-color" content="#0a0b0e">
 <title>UM361X Projection Studio</title>
 <meta name="claude:search" content="A projection mapping studio for an NEC UM361X projector. Draw surfaces and masks over a dark stage, bend them onto walls, fill them with 27 animated light designs, video or screen capture, and fade between saved scenes. Includes a three minute show with music for one bare white wall. A second clean window drives the projector. Also called a VJ tool, video mapper or light show editor.">
 <style id="studio-css">
@@ -20,7 +25,11 @@
 html, body {
   width: 100%; height: 100%; background: var(--app); color: var(--ink);
   font: 13px/1.4 var(--font); overflow: hidden; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none;
 }
+body { position: fixed; inset: 0; }
+#studio-root { width: 100%; height: 100%; height: 100dvh; }
+button, select, input, label, [role=button] { touch-action: manipulation; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid #93c5fd; outline-offset: 1px; }
 [hidden] { display: none !important; }
@@ -196,33 +205,93 @@ input[type=color] { width: 36px; height: 28px; border: 1px solid var(--line); bo
 .chk small { grid-column: 2; color: var(--soft); font-size: 12px; margin-bottom: 5px; }
 
 /* Full-screen this window */
-body.present .bar, body.present .side, body.present #deck, body.present #hud, body.present .pop, body.present #banner { display: none !important; }
+body.present .bar, body.present .side, body.present #deck, body.present #hud, body.present .pop, body.present #banner, body.present #nav { display: none !important; }
+body.present #app { display: flex !important; padding: 0 !important; }
+body.present #work { margin: 0 !important; }
+body.present #stageWrap { flex: 1 1 0 !important; width: 100% !important; height: 100% !important; border: 0 !important; }
 body.present #stageWrap { background: #000; }
 body.present #stage { box-shadow: none; }
 body.present #overlay { cursor: none; }
-#exitPresent { display: none; position: fixed; top: 12px; right: 12px; z-index: 99; opacity: 0; transition: opacity .2s; }
-body.present #exitPresent { display: inline-flex; }
-body.present.moved #exitPresent { opacity: .95; }
+body.present.moved #overlay { cursor: default; }
+#presentBar { display: none; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; gap: 8px; align-items: center; padding: 8px; border-radius: 14px; background: rgba(18,20,26,.92); border: 1px solid #434c61; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100% - 24px); }
+#presentInfo { padding: 0 8px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#presentInfo:empty { display: none; }
+#presentBar .btn { min-height: 44px; padding: 8px 16px; font-size: 14px; }
+body.present #presentBar { display: flex; }
+body.present.moved #presentBar { opacity: 1; pointer-events: auto; }
 
 .phone { display: none !important; }
-@media (max-width: 1080px) {
-  .phone { display: inline-flex !important; }
-  .side { position: absolute; top: 0; bottom: 0; left: 0; transform: translateX(-102%); transition: transform .18s; z-index: 25; box-shadow: 10px 0 30px rgba(0,0,0,.6); max-width: 88vw; }
-  .side.right { left: auto; right: 0; transform: translateX(102%); }
-  .side.open { transform: none; }
-  .pop { left: 8px; }
+#nav { display: none; }
+@media (min-width: 2000px) {
+  .side { width: 330px; } .side.right { width: 430px; } .pop { left: 342px; width: 380px; }
+  .gal { grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: 560px; }
 }
-@media (max-width: 640px) {
-  .brand { display: none; }
-  .btn { min-height: 40px; padding: 8px 13px; font-size: 14px; }
-  .btn.s { min-height: 36px; }
-  .ic { width: 32px; height: 36px; }
-  select, input[type=text], input[type=number] { font-size: 16px; min-height: 38px; }
-  .tick { min-height: 34px; }
-  #fadeBox { width: 96px; }
-  .cue { min-width: 104px; min-height: 44px; }
-}
-@media (prefers-reduced-motion: reduce) { .side, #toast, #exitPresent { transition: none; } }
+
+/* ---- Phones, tablets and small windows ----
+   Picture first, one panel, and a tab bar. "beside" puts them next to each other when the screen is wider than tall.
+   layout() in 11c_screens.js sets the classes, and which panel is open is body[data-pane]. */
+body.compact .phone { display: inline-flex !important; }
+body.compact .wide { display: none !important; }
+body.compact #app { position: relative; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+body.compact header.bar { flex: 0 0 auto; height: 52px; padding: 0 10px; }
+@media (max-width: 360px) { body.compact .brand { display: none; } }
+body.compact .brand { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.compact header.bar .gap { min-width: 0; }
+body.compact #work { flex: 1 1 0; min-height: 0; flex-direction: column; }
+body.compact #nav { flex: 0 0 auto; display: flex; background: var(--panel); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); gap: 4px; }
+#nav button { flex: 1; min-width: 0; min-height: 50px; border: 0; border-radius: 10px; background: none; color: var(--soft); font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; padding: 4px 2px; }
+#nav button.on { background: var(--blue-soft); color: #dbeafe; }
+#nav svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+body.compact #stageWrap { order: -1; flex: 0 0 auto; width: 100%; height: min(48%, calc((100vw - 16px) / var(--shape, 1.3333) + 16px)); border-bottom: 1px solid var(--line); }
+body.compact #linkPill:not(.on):not(.bad) { display: none; }
+body.compact #hud, body.compact #monitor canvas, body.compact #monitor .head { display: none; }
+body.compact #monitor { background: var(--card); padding: 10px; }
+body.compact .side, body.compact .side.right, body.compact .pop, body.compact .tools, body.compact #deck { display: none; position: static; width: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; z-index: auto; flex: 1 1 0; height: auto; min-height: 0; min-width: 0; }
+body.compact[data-pane=layers] #left, body.compact[data-pane=edit] #right, body.compact[data-pane=pop] .pop:not([hidden]) { display: flex; }
+body.compact[data-pane=tools] .tools { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: stretch; gap: 8px; padding: 12px; overflow-y: auto; }
+body.compact .tools > * { flex: 1 1 40%; min-width: 0; }
+body.compact .tools .sep, body.compact .tools .gap { display: none; }
+body.compact .tools select { flex-basis: 100%; }
+body.compact[data-pane=scenes] #deck { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 12px; overflow-y: auto; }
+body.compact #cues { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; flex: none; overflow: visible; }
+body.compact .cue { min-width: 0; min-height: 52px; }
+body.compact .cue b { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+body.compact .cue kbd { display: none; }
+body.compact #fadeBox { width: 100%; }
+.scroll > *, .pop > * { flex: none; }
+body.compact #showPop [data-close] { display: none; }
+body.compact .scroll, body.compact .pop { padding: 12px; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+body.compact .btn { min-height: 44px; padding: 8px 13px; font-size: 14px; }
+body.compact .btn.s { min-height: 40px; font-size: 13.5px; }
+body.compact .chips .btn.s { padding: 6px 12px; }
+body.compact .ic { width: 38px; height: 42px; }
+body.compact .ic svg { width: 18px; height: 18px; }
+body.compact .lay { padding: 5px 4px 5px 10px; }
+body.compact .lay .nm b { font-size: 14.5px; }
+body.compact .note, body.compact .f, body.compact .tick, body.compact .lay .nm i { font-size: 13.5px; }
+body.compact .head { font-size: 14px; }
+body.compact .tick { min-height: 44px; }
+body.compact input[type=checkbox] { width: 24px; height: 24px; }
+body.compact input[type=range] { height: 34px; }
+body.compact select, body.compact input[type=text], body.compact input[type=number], body.compact textarea { font-size: 16px !important; min-height: 44px; }   /* under 16px an iPhone zooms in on every tap */
+body.compact .code pre { font-size: 14px; line-height: 21px; } body.compact .code textarea { line-height: 21px; } body.compact .code { height: 300px; }
+body.compact input[type=color] { width: 48px; height: 44px; }
+body.compact .tabs button { min-height: 46px; font-size: 14px; padding: 8px 4px; }
+body.compact .gal { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); max-height: none; overflow: visible; }
+body.compact .pal { gap: 8px; } body.compact .pal button { width: 52px; height: 40px; }
+body.compact .acts button { min-height: 46px; align-items: center; font-size: 13.5px; }
+body.compact #toast { bottom: calc(76px + env(safe-area-inset-bottom)); font-size: 14px; width: max-content; }
+body.compact .pad { display: grid !important; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+
+body.compact.beside header.bar { height: 48px; }
+body.compact.beside #work { flex-direction: row; margin-left: 68px; }
+body.compact.beside #banner { margin-left: 68px; }
+body.compact.beside #nav { position: absolute; left: env(safe-area-inset-left); top: calc(48px + env(safe-area-inset-top)); bottom: 0; width: 68px; flex-direction: column; border-top: 0; border-right: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); overflow-y: auto; }
+body.compact.beside #nav button { flex: 0 1 62px; min-height: 40px; }
+body.compact.beside #stageWrap { flex: 1 1 0; width: auto; height: auto; min-width: 0; border-bottom: 0; }
+body.compact.beside #left, body.compact.beside #right, body.compact.beside .pop, body.compact.beside .tools, body.compact.beside #deck { flex: 0 0 clamp(270px, 38%, 380px); border-left: 1px solid var(--line); }
+body.compact.beside #cues { grid-template-columns: 1fr 1fr !important; }
+@media (prefers-reduced-motion: reduce) { #toast, #presentBar { transition: none; } }
 </style>
 </head>
 <body>
@@ -231,12 +300,10 @@ body.present.moved #exitPresent { opacity: .95; }
 <div id="output"><canvas id="outCanvas"></canvas></div>
 
 <div id="app">
-  <header class="bar">
+  <header class="bar" id="head">
     <span class="brand">UM361X Studio</span>
     <span class="pill" id="linkPill">Projector window closed</span>
     <span class="gap"></span>
-    <button class="btn phone" id="tglLeft">Layers</button>
-    <button class="btn phone" id="tglRight">Design</button>
     <select id="aspect" aria-label="Projector picture shape">
       <option value="4:3">4:3 native (1024×768)</option>
       <option value="16:9">16:9 (1024×576)</option>
@@ -245,11 +312,11 @@ body.present.moved #exitPresent { opacity: .95; }
     <button class="btn" id="saveBtn">Save</button>
     <button class="btn" id="loadBtn">Load</button>
     <input type="file" id="loadFile" accept=".json,application/json" hidden>
-    <button class="btn main" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
-    <button class="btn" id="presentBtn" title="Full-screen this window (F)">Present</button>
+    <button class="btn main wide" id="showBtn" data-pop="showPop" title="Three minutes for one bare white wall (W)">White wall show</button>
+    <button class="btn" id="presentBtn" title="Fill this screen with the picture (F)">Full view</button>
     <button class="btn go" id="outBtn" title="Open the clean window to drag onto the projector (P)">Projector Output</button>
   </header>
-  <div class="bar tools">
+  <div class="bar tools" id="tools">
     <button class="btn" id="addQuad">+ Surface</button>
     <button class="btn" id="addMask">+ Mask</button>
     <span class="sep"></span>
@@ -277,12 +344,14 @@ body.present.moved #exitPresent { opacity: .95; }
           <canvas id="preview" width="320" height="240"></canvas>
           <label class="tick">Laser dot while dragging<input type="checkbox" id="laser"></label>
         </div>
+        <div class="two phone" id="addRow"></div>
         <div class="head">Layers <small id="layerCount"></small></div>
         <div class="row wrap" id="layerTools">
           <button class="btn s" data-lt="up" title="Bring forward ( ] )">Up</button>
           <button class="btn s" data-lt="down" title="Send back ( [ )">Down</button>
           <button class="btn s" data-lt="dup" title="Duplicate (Ctrl+D)">Copy</button>
           <button class="btn s" data-lt="group" title="Group (Ctrl+G)">Group</button>
+          <button class="btn s phone" data-lt="multi">Pick several</button>
         </div>
         <div id="layers"></div>
         <div class="card">
@@ -323,8 +392,15 @@ body.present.moved #exitPresent { opacity: .95; }
     <label class="f" id="fadeBox"><span>Fade <output id="fadeOut"></output></span><input type="range" id="fade" min="0.5" max="5" step="0.1"></label>
     <button class="btn bad" id="blackBtn" title="Instant blackout (B)">Blackout</button>
   </footer>
+  <nav id="nav" aria-label="Panels">
+    <button data-nav="show"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>Show</button>
+    <button data-nav="layers"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>Layers</button>
+    <button data-nav="edit"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>Edit</button>
+    <button data-nav="scenes"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg>Scenes</button>
+    <button data-nav="tools"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>More</button>
+  </nav>
 </div>
-<button class="btn" id="exitPresent">Exit (Esc)</button>
+<div id="presentBar"><button class="btn" id="exitPresent">Exit</button><button class="btn main" id="presentPause" hidden>Pause</button><span id="presentInfo"></span></div>
 <div id="dialog" hidden><div role="dialog" aria-modal="true" id="dialogBody"></div></div>
 <div id="toast" role="status"></div>
 </div>

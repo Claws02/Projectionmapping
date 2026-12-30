@@ -96,6 +96,7 @@ if (IS_OUTPUT) {
   });
   addEventListener('resize', () => { size(); report(); });
   addEventListener('pagehide', () => send({ type: 'OUT_CLOSED' }));
+  stayAwake(true); document.addEventListener('visibilitychange', () => stayAwake(true));
   size(); send({ type: 'OUT_READY' });
   requestAnimationFrame(frame);
   return;

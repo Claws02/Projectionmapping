@@ -3,10 +3,11 @@
 function togglePop(id, on) {
   for (const p of ['camPop', 'audioPop', 'necPop', 'showPop']) if (p !== id) $(p).hidden = true;
   const e = $(id); e.hidden = on === undefined ? !e.hidden : !on;
+  if (document.body.classList.contains('compact')) { if (e.hidden) setPane(id === 'showPop' ? 'layers' : 'tools'); else setPane('pop'); }
   if (!e.hidden) ({ camPop: paintCam, audioPop: paintAudio, necPop: paintNec, showPop: paintShow })[id]();
 }
 document.querySelectorAll('[data-pop]').forEach(b => { b.onclick = () => togglePop(b.dataset.pop); });
-$('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); e.target.closest('.pop').hidden = true; } });
+$('work').addEventListener('click', e => { if (e.target.dataset && e.target.dataset.close !== undefined) { if (cam.align) alignCamera(false); togglePop(e.target.closest('.pop').id, false); } });
 function setBlackout(on) { live.blackout = on; sync(); paint(); toast(on ? 'Blackout on' : 'Blackout off'); }
 const flip = k => { ui[k] = !ui[k]; paint(); };
 $('addQuad').onclick = () => addLayer(false); $('addMask').onclick = () => addLayer(true);
@@ -19,12 +20,8 @@ $('outBtn').onclick = openOutput; $('checkBtn').onclick = systemCheck; $('helpBt
 $('saveBtn').onclick = exportProject; $('loadBtn').onclick = () => $('loadFile').click();
 $('loadFile').onchange = e => { if (e.target.files[0]) importProject(e.target.files[0]); e.target.value = ''; };
 $('bannerX').onclick = () => { $('banner').hidden = true; fitStage(); };
-$('layerTools').onclick = e => { const k = e.target.dataset.lt; if (k === 'up') order(1); else if (k === 'down') order(-1); else if (k === 'dup') duplicate(); else if (k === 'group') group(); };
+$('layerTools').onclick = e => { const k = e.target.dataset.lt; if (k === 'up') order(1); else if (k === 'down') order(-1); else if (k === 'dup') duplicate(); else if (k === 'group') group(); else if (k === 'multi') { ui.multi = !ui.multi; e.target.classList.toggle('on', ui.multi); toast(ui.multi ? 'Tap each layer you want' : 'One at a time again'); } };
 document.querySelectorAll('[data-room]').forEach(b => { b.onclick = () => { edit(() => { doc.layers = buildRoom(b.dataset.room); doc.black = false; doc.scene = null; ui.sel = [doc.layers[0].id]; ui.pins.clear(); }); toast(b.textContent + ' loaded. Undo brings the last stage back.'); }; });
-function closeSides() { $('left').classList.remove('open'); $('right').classList.remove('open'); }
-$('tglLeft').onclick = () => { const o = $('left').classList.contains('open'); closeSides(); if (!o) $('left').classList.add('open'); };
-$('tglRight').onclick = () => { const o = $('right').classList.contains('open'); closeSides(); if (!o) $('right').classList.add('open'); };
-
 /* Drop a video, a picture or a saved project anywhere on the page. */
 addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
 addEventListener('drop', e => {
@@ -35,17 +32,6 @@ addEventListener('drop', e => {
   if (!t.length) { toast('Drop it onto a surface'); return; }
   ui.sel = t.map(x => x.id); ui.tab = 'source'; loadFile(f, t);
 });
-
-function present(on) {
-  document.body.classList.toggle('present', on);
-  if (on) { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
-  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  setTimeout(fitStage, 80);
-}
-$('presentBtn').onclick = () => present(true); $('exitPresent').onclick = () => present(false);
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('present')) present(false); else setTimeout(fitStage, 80); });
-let stillTimer = 0;
-addEventListener('mousemove', () => { if (!document.body.classList.contains('present')) return; document.body.classList.add('moved'); clearTimeout(stillTimer); stillTimer = setTimeout(() => document.body.classList.remove('moved'), 1500); });
 
 /* Keys that also work from the projector window. */
 function hotkey(k) {
@@ -58,7 +44,7 @@ function hotkey(k) {
 addEventListener('keydown', e => {
   const t = e.target, tn = t.tagName, typing = tn === 'TEXTAREA' || tn === 'SELECT' || (tn === 'INPUT' && !['range', 'checkbox', 'color', 'file'].includes(t.type));
   if (!$('dialog').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeDialog(); } return; }
-  if (e.key === 'Escape') { if (document.body.classList.contains('present')) present(false); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
+  if (e.key === 'Escape') { if (document.body.classList.contains('present')) leaveFull(); else if (typing) t.blur(); else if (cam.align) alignCamera(false); else if (ui.pins.size) { ui.pins.clear(); paint(); } else { ['camPop', 'audioPop', 'necPop', 'showPop'].forEach(p => { $(p).hidden = true; }); ui.sel = []; paint(); } return; }
   if (typing) return;
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   const go = fn => { e.preventDefault(); fn(); };
@@ -79,7 +65,8 @@ addEventListener('keydown', e => {
   else if (k === 'f') go(() => present(!document.body.classList.contains('present'))); else if (k === 'p') openOutput();
   else if (k === ' ' && tn !== 'BUTTON' && !t.dataset.sc) { const v = quads().filter(l => l.source === 'video'); if (v.length) go(() => ACT.play(v[0])); }
 });
-addEventListener('resize', fitStage);
+addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (Math.abs(visualViewport.scale - 1) < 0.01) layout(); });
 
 let secondTick = 0, evenFrame = false;
 function frame(now) {
@@ -89,7 +76,7 @@ function frame(now) {
   R.stale = false;
   const t = wall();
   audioFrame();
-  const pic = picture(); pic.laser = null; pic.pattern = false;
+  const pic = watched(picture()); pic.laser = null; pic.pattern = false;
   R.draw(pic, t);
   drawOverlay();
   evenFrame = !evenFrame;
@@ -108,9 +95,9 @@ function frame(now) {
 if (!R.gl) banner('This browser has no WebGL2, so nothing can be drawn. Turn on hardware acceleration, or open the studio in Chrome or Edge.');
 if (!storageOk) banner('This browser is not letting the studio autosave. Use Save to keep your project as a file.');
 ui.sel = doc.layers.length ? [doc.layers[0].id] : [];
-fitStage(); paint(); sync(); save();
+layout(true); paint(); sync(); save();
 requestAnimationFrame(frame);
-window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, playShow, pauseShow, stopShow, seekShow, renderScore };
+window.__um361x = { get doc() { return doc; }, live, ui, out, R, pace, audio, media, captures, mediaFiles, systemCheck, playScene, addCapture, loadFile, importProject, exportProject, offlineCopy, tessellate, meshPoint, meshFromQuad, invHFor, homography, project, Analyzer, D, videoPos, cam, undoStack, redoStack, nec, SHOW, showTime, player, layout, setPane, present, watched, filling, playShow, pauseShow, stopShow, seekShow, renderScore };
 })();
 </script>
 </body>

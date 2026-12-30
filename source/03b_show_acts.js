@@ -11,7 +11,7 @@ float ss(float a,float b,float x){ return smoothstep(a,b,x); }
 float hit(float t,float k){ return t<0.?0.:exp(-mod(t,BEAT)*k); }
 float h1(float n){ return fract(sin(n*91.17)*4375.85); }
 float hc(vec2 c){ return fract(sin(dot(c,vec2(41.31,289.17)))*4758.54); }
-vec2 stageP(vec2 uv){ return vec2((uv.x-.5)*u_aspect,.5-uv.y); }
+vec2 stageP(vec2 uv){ return vec2((uv.x-.5)*u_aspect,.5-uv.y)*max(1.,1.2/u_aspect); }   // on a tall screen, step back so the sides stay in view
 float melt(vec2 uv,float w){ vec2 q=abs(uv-.5)*vec2(u_aspect,1.), b=vec2(.5*u_aspect,.5); float R=.17; vec2 k=max(q-b+R,0.); float d=R-length(k); d+=(noise(uv*vec2(u_aspect,1.)*11.)-.5)*w*.22; d=ss(0.,w,d); return d*d*(1.6-.6*d); }
 float plaster(vec2 p){ return noise(p*9.)*.6+noise(p*31.)*.28+noise(p*83.)*.12; }
 vec3 film(vec3 c){ c=max(c,0.)*.78; c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14); c=pow(clamp(c,0.,1.),vec3(.50)); float l=dot(c,vec3(.3,.59,.11)); return clamp(mix(vec3(l),c,1.22),0.,1.); }
@@ -202,7 +202,7 @@ vec3 jelly(vec2 p,float t,float k){
 }
 vec3 design(vec2 uv){
   vec2 p=stageP(uv); float t=mod(u_time,26.6), b=t/BAR;
-  float lvl=-.62+1.35*ss(.1,4.2,b), wave=.020*sin(p.x*9.+t*2.6)+.012*sin(p.x*17.-t*3.4)+.03*sin(p.x*2.7+t*1.4), line=lvl+wave-p.y;
+  float tall=max(1.,1.2/u_aspect), lvl=(-.62+1.35*ss(.1,4.2,b))*tall, wave=.020*sin(p.x*9.+t*2.6)+.012*sin(p.x*17.-t*3.4)+.03*sin(p.x*2.7+t*1.4), line=lvl+wave-p.y;
   float deep=ss(3.4,6.,b); vec3 c=vec3(0.); float under=ss(-.002,.002,line);
   if(deep<1.){ vec2 q=p; if(line>0.) q+=vec2(sin(p.y*22.+t*2.7),cos(p.x*19.+t*2.2))*.011*ss(0.,.12,line); c=hall(q,t+38.4); }
   float fog=1.-exp(-max(line,0.)*2.4); vec3 sea=mix(vec3(.02,.26,.38)*(1.-.45*deep),vec3(.002,.018,.075),sat(.45-p.y*.8+deep*.30));
