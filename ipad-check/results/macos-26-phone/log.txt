@@ -2,3 +2,9 @@ CLAW cast is running as a rehearsal, with a pretend Chromecast. Keep this app on
   This iPad:  http://127.0.0.1:8080/
   Stop:       Ctrl and C
   If no page opens by itself, put Safari beside this app (Split View) and type the address above.
+  The home screen opened on this iPad.
+  Found: Pretend Chromecast
+  This iPad was asleep for 5 seconds. Carrying on.
+  A phone opened its page: 192.168.64.9
+console: Scan to use your phone | Something in the Wall
+console: 1 phone joined | Something in the Wall
