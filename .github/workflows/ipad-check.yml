@@ -9,7 +9,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   ipad:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [xcode-27, macos-26]      # iPadOS 27, and 26; both free in a public repository
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -18,5 +22,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ipad-check
+          name: ipad-check-${{ matrix.mac }}
           path: ipad-check/out
