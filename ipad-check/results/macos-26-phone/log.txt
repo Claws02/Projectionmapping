@@ -1,0 +1,4 @@
+CLAW cast is running as a rehearsal, with a pretend Chromecast. Keep this app on the screen.
+  This iPad:  http://127.0.0.1:8080/
+  Stop:       Ctrl and C
+  If no page opens by itself, put Safari beside this app (Split View) and type the address above.
