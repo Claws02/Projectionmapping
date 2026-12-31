@@ -20,7 +20,7 @@ if [ $MODE = phone ]; then
 else
   open "$PAD" "http://127.0.0.1:8080/Console/?check&tour=clawgames,elemental,alive,clawgames&hold=26"
 fi
-for i in $(seq 90); do
+for i in $(seq 130); do
   sleep 2; [ $MODE = tour ] && grep -q "Picture reaching" out/log.txt && [ ! -f out/check.png ] && shot "$PAD" check
   grep -q 'tour done' out/log.txt && break; [ $MODE = phone ] && break
 done
