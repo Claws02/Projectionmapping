@@ -15,6 +15,7 @@ jobs:
         include:
           - { mac: xcode-27, mode: tour }
           - { mac: macos-26, mode: tour }
+          - { mac: macos-26, mode: phone }
           - { mac: xcode-27, mode: phone }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 18
