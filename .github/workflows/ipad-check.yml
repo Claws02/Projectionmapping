@@ -1,0 +1,22 @@
+name: iPad check
+on:
+  push:
+    branches: [ipad-check]
+permissions:
+  contents: read
+concurrency:
+  group: ipad-check
+  cancel-in-progress: true
+jobs:
+  ipad:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install cryptography && echo /tmp/v/bin >> "$GITHUB_PATH"
+      - run: ipad-check/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-check
+          path: ipad-check/out
