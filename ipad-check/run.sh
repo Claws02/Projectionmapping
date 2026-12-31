@@ -13,17 +13,20 @@ if [ $MODE = phone ]; then PHONE=$(newest 'iPhone'); start "$PHONE"; else PAD=$(
 python3 record.py --rehearse --no-open > out/log.txt 2>&1 & PY=$!
 sleep 3
 if [ $MODE = phone ]; then
-  /usr/bin/open -a Safari "http://127.0.0.1:8080/Console/?tour=clawgames&hold=110"
+  safaridriver -p 4444 & sleep 2      # the Mac's Safari, told which page to open
+  SID=$(curl -s -H 'Content-Type: application/json' -d '{"capabilities":{"alwaysMatch":{"browserName":"safari"}}}' http://127.0.0.1:4444/session | tee out/driver.txt | python3 -c "import json,sys; print(json.load(sys.stdin)['value']['sessionId'])")
+  curl -s -H 'Content-Type: application/json' -d '{"url":"http://127.0.0.1:8080/Console/?tour=clawgames&hold=110"}' "http://127.0.0.1:4444/session/$SID/url" >> out/driver.txt
   for i in $(seq 60); do grep -q 'phone page: ' out/log.txt && break; sleep 2; done
   open "$PHONE" "$(grep -o 'phone page: .*' out/log.txt | head -1 | cut -c13-)"
+  [ -s out/log.txt ] && grep -q 'phone page: ' out/log.txt || { echo 'the page never opened'; cat out/driver.txt; }
   for i in 1 2 3 4 5; do sleep 18; shot "$PHONE" phone-$i; done
 else
   open "$PAD" "http://127.0.0.1:8080/Console/?check&tour=clawgames,inthewall,elemental,alive"
 fi
-for i in $(seq 110); do
+for i in $(seq 90); do
   sleep 2; [ $MODE = tour ] && grep -q "Picture reaching" out/log.txt && [ ! -f out/check.png ] && shot "$PAD" check
-  grep -q 'tour done' out/log.txt && break
+  grep -q 'tour done' out/log.txt && break; [ $MODE = phone ] && [ $i -gt 15 ] && break
 done
 [ $MODE = tour ] && shot "$PAD" end; kill $PY; sleep 1; python3 sheet.py 2>&1 | tee -a out/log.txt
 sed -i '' 's/phone.html#.*/phone.html/' out/log.txt; cat out/log.txt
-R="results/$2-$MODE"; rm -rf "$R"; mkdir -p "$R"; cp out/log.txt out/device.txt out/*.jpg "$R/" 2>/dev/null; for f in out/*.png; do sips -s format jpeg -s formatOptions 60 -Z 1100 "$f" --out "$R/$(basename "${f%.png}").jpg" >/dev/null; done; ls -la "$R"
+R="results/$2-$MODE"; rm -rf "$R"; mkdir -p "$R"; cp out/log.txt out/device.txt out/driver.txt out/*.jpg "$R/" 2>/dev/null; for f in out/*.png; do sips -s format jpeg -s formatOptions 60 -Z 1100 "$f" --out "$R/$(basename "${f%.png}").jpg" >/dev/null; done; ls -la "$R"
