@@ -1,0 +1,37 @@
+CLAW cast is running as a rehearsal, with a pretend Chromecast. Keep this app on the screen.
+  This iPad:  http://127.0.0.1:8080/
+  Stop:       Ctrl and C
+  If no page opens by itself, put Safari beside this app (Split View) and type the address above.
+  The home screen opened on this iPad.
+  Found: Pretend Chromecast
+  Asking the Chromecast to show the picture.
+  The Chromecast is taking the picture.
+CLAW cast self-check, 12/31/2026, 5:09:26 PM
+Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
+OK  This page is trusted: yes
+OK  Locking: right
+OK  Words over the picture: drawn
+OK  Video chip: 20 ms a picture
+OK  Second kind of video: there if needed
+--  Sound: ready after one tap on this screen
+      > Tap this iPad once after a game opens.
+OK  Script on this iPad: 135 ms away
+--  Screen stays on: after one tap on this screen
+      > Tap this iPad once. To be sure, set Settings > Display & Brightness > Auto-Lock to Never while you play.
+OK  Speed of this screen: 60 pictures a second
+OK  Python: version 3.15.3 on darwin
+OK  Wi-Fi address: 192.168.64.8
+OK  No VPN in the way: one address
+OK  Games: fetched from your site
+OK  Local network allowed: yes
+OK  Chromecast found: Pretend Chromecast
+--  A phone has opened its page: 0 so far
+      > Scan the square. If the page won't open on the iPhone, start again with --public-phones.
+OK  Picture reaching the Chromecast: 11 pictures a second confirmed, 9.8 ms there and back, 1 pieces sent again, 25 ms to make each
+  page: phone page: http://192.168.64.8:8080/Console/phone.html
+  page: tour clawgames: screen 57/s, filmed 9.6/s, held back 0.4/s (video chip 0.0), encode 39 ms, words redrawn 16 at 9 ms, confirmed 125, cast live , way 0
+  page: tour inthewall: screen 59/s, filmed 17.8/s, held back 40.5/s (video chip 0.0), encode 31 ms, words redrawn 130 at 0 ms, confirmed 251, cast live , way 0
+  page: tour elemental: screen 3/s, filmed 3.0/s, held back 0.0/s (video chip 0.0), encode 127 ms, words redrawn 5 at 8 ms, confirmed 42, cast live , way 0
+  page: tour alive: screen 0/s, filmed 26.8/s, held back 0.0/s (video chip 0.0), encode 17 ms, words redrawn 375 at 1 ms, confirmed 376, cast live , way 0
+  page: tour done
+cast1.h264: 1463 pictures, 4.3 MB, 0 decoding complaints, h264 (Constrained Baseline), yuv420p(tv, progressive), 1280x720 [SAR 1:1 DAR 16:9], 25 fps
