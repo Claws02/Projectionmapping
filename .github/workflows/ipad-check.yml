@@ -13,12 +13,11 @@ jobs:
       fail-fast: false
       matrix:      # iPadOS 27 and 26; standard Macs are free in a public repository
         include:
-          - { mac: xcode-27, mode: tour }
-          - { mac: macos-26, mode: tour }
-          - { mac: macos-26, mode: phone }
           - { mac: xcode-27, mode: phone }
+          - { mac: macos-26, mode: phone }
+          - { mac: xcode-27, mode: tour }
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 18
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install cryptography imageio-ffmpeg && echo /tmp/v/bin >> "$GITHUB_PATH"
