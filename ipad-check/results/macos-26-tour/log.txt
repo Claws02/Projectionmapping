@@ -2,39 +2,37 @@ CLAW cast is running as a rehearsal, with a pretend Chromecast. Keep this app on
   This iPad:  http://127.0.0.1:8080/
   Stop:       Ctrl and C
   If no page opens by itself, put Safari beside this app (Split View) and type the address above.
-  This iPad was asleep for 4 seconds. Carrying on.
   The home screen opened on this iPad.
-  This iPad was asleep for 16 seconds. Carrying on.
   Found: Pretend Chromecast
   Asking the Chromecast to show the picture.
   The Chromecast is taking the picture.
-CLAW cast self-check, 12/31/2026, 5:31:24 PM
-Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Safari/605.1.15
+CLAW cast self-check, 12/31/2026, 5:50:31 PM
+Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.5 Mobile/15E148 Safari/604.1
 OK  This page is trusted: yes
 OK  Locking: right
 OK  Words over the picture: drawn
-OK  Video chip: 28 ms a picture
+OK  Video chip: 36 ms a picture
 OK  Second kind of video: there if needed
 --  Sound: ready after one tap on this screen
       > Tap this iPad once after a game opens.
-NO  Script on this iPad: not connected
-      > Go back to a-Shell and run python3 clawcast.py again.
+OK  Script on this iPad: 0 ms away
 --  Screen stays on: after one tap on this screen
       > Tap this iPad once. To be sure, set Settings > Display & Brightness > Auto-Lock to Never while you play.
-OK  Speed of this screen: 61 pictures a second
-NO  The script's half: the script gave no answer
-      > Go back to a-Shell and run python3 clawcast.py again.
-NO  Picture reaching the Chromecast: 0 pictures a second confirmed, 100 ms there and back, 0 pieces sent again, 447 ms to make each
-      > Tap Stop, then Start on it again.
-  page: phone page: http://192.168.64.8:8080/Console/phone.html
-  This iPad was asleep for 30 seconds. Carrying on.
-  Chromecast: The iPad was asleep.
-  Asking the Chromecast to show the picture.
-  The Chromecast is taking the picture.
-  page: tour clawgames: screen 11/s, filmed 0.4/s, held back 0.0/s (video chip 0.0), encode 375 ms, words redrawn 1 at 19 ms, confirmed -13, cast live , way 0
-  page: tour inthewall: screen 50/s, filmed 4.0/s, held back 46.4/s (video chip 0.0), encode 72 ms, words redrawn 38 at 1 ms, confirmed 57, cast live , way 0
-  page: tour elemental: screen 28/s, filmed 3.0/s, held back 26.2/s (video chip 0.0), encode 155 ms, words redrawn 9 at 7 ms, confirmed 26, cast live , way 0
-  page: tour alive: screen 20/s, filmed 5.5/s, held back 15.1/s (video chip 0.0), encode 55 ms, words redrawn 19 at 5 ms, confirmed 85, cast live , way 0
+--  Speed of this screen: 40 pictures a second
+      > Turn off Low Power Mode.
+OK  Python: version 3.15.3 on darwin
+OK  Wi-Fi address: 192.168.64.12
+OK  No VPN in the way: one address
+OK  Games: your site answers, 3 of 3 ready to open
+OK  Local network allowed: yes
+OK  Chromecast found: Pretend Chromecast
+--  A phone has opened its page: 0 so far
+      > Scan the square. If the page won't open on the iPhone, start again with --public-phones.
+OK  Picture reaching the Chromecast: 9 pictures a second confirmed, 5.1 ms there and back, 1 pieces sent again, 37 ms to make each
+  page: phone page: http://192.168.64.12:8080/Console/phone.html
+  page: tour clawgames: screen 57/s, filmed 9.6/s, held back 1.7/s (video chip 0.0), encode 17 ms, words redrawn 22 at 7 ms, confirmed 137, cast live , way 0
+  page: tour inthewall: screen 54/s, filmed 24.2/s, held back 28.6/s (video chip 0.0), encode 32 ms, words redrawn 178 at 1 ms, confirmed 332, cast live , way 0
+  page: tour elemental: screen 2/s, filmed 0.8/s, held back 0.0/s (video chip 0.0), encode 1210 ms, words redrawn 6 at 13 ms, confirmed 14, cast live , way 0
+  page: tour alive: screen 29/s, filmed 17.5/s, held back 12.1/s (video chip 0.0), encode 37 ms, words redrawn 29 at 5 ms, confirmed 226, cast live , way 0
   page: tour done
-cast1.h264: 18 pictures, 0.1 MB, 0 decoding complaints, h264 (Constrained Baseline), yuv420p(tv, progressive), 1280x720 [SAR 1:1 DAR 16:9], 25 fps
-cast3.h264: 642 pictures, 6.8 MB, 0 decoding complaints, h264 (Constrained Baseline), yuv420p(tv, progressive), 1280x720 [SAR 1:1 DAR 16:9], 25 fps
+cast1.h264: 1369 pictures, 8.9 MB, 0 decoding complaints, h264 (Constrained Baseline), yuv420p(tv, progressive), 1280x720 [SAR 1:1 DAR 16:9], 25 fps
