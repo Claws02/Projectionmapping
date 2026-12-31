@@ -3563,7 +3563,7 @@ class Pages:
         self.names, self.folder, self.port = set(self.zip.namelist()), folder, port
         self.pool, self.checked, self.offline_until, self.busy, self.trouble = ThreadPoolExecutor(8), set(), 0.0, {}, ''
         self.whole = {f: asyncio.Event() for f in FOLDERS}      # set once every file a game starts with is on this iPad
-        self.kept, self.lines, self.say, self.opened, self.staging = set(), threading.local(), lambda text: None, set(), False
+        self.kept, self.lines, self.say, self.opened, self.asked = set(), threading.local(), lambda text: None, set(), 0.0
 
     async def get(self, path, local):
         """path has no query. local: asked for by this iPad itself."""
@@ -3589,6 +3589,7 @@ class Pages:
                     await asyncio.wait_for(self.whole[parts[0]].wait(), 150)
                 except asyncio.TimeoutError:
                     pass
+            self.asked = time.time()
             if name not in self.busy:
                 self.busy[name] = asyncio.get_running_loop().run_in_executor(self.pool, self.fetch, name)
             try:
@@ -3708,13 +3709,21 @@ class Pages:
                 may.update({posixpath.join(root, x), posixpath.join(here, x)} if x.startswith('.') else {posixpath.join(root, x)})
             return must, may
 
+        def one(n):
+            while not (follow_now[0] and not new) and time.time() - self.asked < 3:      # a game is loading right now
+                time.sleep(.3)
+            return n, self.fetch(n, new)
+
+        follow_now = [True]
+
         def sweep(names, follow):
             """Fetches these and, for scripts, all that they name in turn."""
             later, good, todo = set(), True, set(names)
             while todo:
                 todo = {n for n in map(posixpath.normpath, todo) if n.startswith(folder + '/') and '/.' not in n} - seen
                 seen.update(todo)
-                got = list(pool.map(lambda n: (n, self.fetch(n, new) if not (new and n in self.checked) else self.fetch(n)), sorted(todo)))
+                follow_now[0] = follow
+                got = list(pool.map(one, sorted(todo)))
                 if time.time() < self.offline_until:
                     return later, False
                 todo = set()
@@ -3756,18 +3765,25 @@ class Pages:
             if os.path.isfile(self.file(f + '.whole')):
                 self.kept.add(f)
                 loop.call_soon_threadsafe(self.whole[f].set)
-        for f in [f for f in FOLDERS if f not in self.kept]:
-            name = 'the wall shows' if f == 'Projectionmapping' else f
+        todo, rest = [f for f in FOLDERS if f not in self.kept], []
+        while todo:      # first what every game starts with, and the one somebody has already picked before the others
+            f = next((f for f in todo if f in self.opened), todo[0])
+            todo.remove(f)
+            name = 'the wall games and shows' if f == 'Projectionmapping' else f
             try:
-                for n, good in enumerate(self.crawl(f, False, lambda k: self.say('Getting %s: %d files' % (name, k)))):
-                    if n == 0:
-                        loop.call_soon_threadsafe(self.whole[f].set)
-                    if n and good:
-                        open(self.file(f + '.whole'), 'w').close()
+                c = self.crawl(f, False, lambda k: self.say('Getting %s: %d files' % (name, k)))
+                if next(c, False):
+                    rest.append((f, c))
             except Exception as e:      # a game that can't be collected is still fetched file by file
                 note('collecting %s: %s' % (name, e))
             loop.call_soon_threadsafe(self.whole[f].set)
         self.say('')
+        for f, c in rest:      # then their pictures and sounds, out of the way of whoever is playing
+            try:
+                if next(c, False):
+                    open(self.file(f + '.whole'), 'w').close()
+            except Exception as e:
+                note('collecting more of %s: %s' % (f, e))
         time.sleep(20)      # let the cast start first
         for f in sorted(self.kept):
             try:
