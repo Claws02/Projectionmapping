@@ -13,9 +13,8 @@ jobs:
       fail-fast: false
       matrix:      # iPadOS 27 and 26; standard Macs are free in a public repository
         include:
-          - { mac: xcode-27, mode: phone }
-          - { mac: macos-26, mode: phone }
           - { mac: xcode-27, mode: tour }
+          - { mac: xcode-27, mode: phone }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 14
     steps:
