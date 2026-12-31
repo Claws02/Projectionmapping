@@ -9,7 +9,7 @@ print([x['udid'] for r in sorted((r for r in d if 'iOS' in r), key=v) for x in d
 start() { xcrun simctl boot "$1"; xcrun simctl bootstatus "$1" | tail -1; xcrun simctl list devices | grep -e '--' -e "$1" | grep -B1 "$1" | tee -a out/device.txt; }
 open() { local n=0; until xcrun simctl openurl "$1" "$2" || [ $((++n)) -gt 5 ]; do sleep 5; done; }
 shot() { xcrun simctl io "$1" screenshot "out/$2.png" >/dev/null 2>&1; }
-if [ $MODE = phone ]; then PHONE=$(newest 'iPhone'); start "$PHONE"; else PAD=$(newest 'iPad Pro'); start "$PAD"; fi
+if [ $MODE = phone ]; then PHONE=$(newest 'iPhone 1'); start "$PHONE"; else PAD=$(newest 'iPad Pro'); start "$PAD"; fi
 python3 record.py --rehearse --no-open > out/log.txt 2>&1 & PY=$!
 sleep 3
 if [ $MODE = phone ]; then
@@ -18,7 +18,7 @@ if [ $MODE = phone ]; then
   open "$PHONE" "$URL"; for i in 1 2 3; do sleep 14; shot "$PHONE" phone-$i; done
   open "$PHONE" "${URL%/Console/*}/CLAWGames/"; for i in 4 5; do sleep 20; shot "$PHONE" phone-$i; done; cat out/console.txt >> out/log.txt; rm out/url.txt
 else
-  open "$PAD" "http://127.0.0.1:8080/Console/?check&tour=clawgames,inthewall,elemental,alive,clawgames"
+  open "$PAD" "http://127.0.0.1:8080/Console/?check&tour=clawgames,elemental,alive,clawgames&hold=26"
 fi
 for i in $(seq 90); do
   sleep 2; [ $MODE = tour ] && grep -q "Picture reaching" out/log.txt && [ ! -f out/check.png ] && shot "$PAD" check
