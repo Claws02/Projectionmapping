@@ -3,7 +3,7 @@ on:
   push:
     branches: [ipad-check]
 permissions:
-  contents: read
+  contents: write      # only to put the small result pictures back on this branch
 concurrency:
   group: ipad-check
   cancel-in-progress: true
@@ -11,16 +11,20 @@ jobs:
   ipad:
     strategy:
       fail-fast: false
-      matrix:
-        mac: [xcode-27, macos-26]      # iPadOS 27, and 26; both free in a public repository
+      matrix:      # iPadOS 27 and 26; standard Macs are free in a public repository
+        include:
+          - { mac: xcode-27, mode: tour }
+          - { mac: macos-26, mode: tour }
+          - { mac: xcode-27, mode: phone }
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install cryptography && echo /tmp/v/bin >> "$GITHUB_PATH"
-      - run: ipad-check/run.sh
-      - uses: actions/upload-artifact@v4
+      - run: python3 -m venv /tmp/v && /tmp/v/bin/pip -q install cryptography imageio-ffmpeg && echo /tmp/v/bin >> "$GITHUB_PATH"
+      - run: ipad-check/run.sh ${{ matrix.mode }} ${{ matrix.mac }}
+      - name: Put the results on this branch
         if: always()
-        with:
-          name: ipad-check-${{ matrix.mac }}
-          path: ipad-check/out
+        run: |
+          git config user.name 'github-actions[bot]' && git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add ipad-check/results && git commit -qm "Results: ${{ matrix.mac }} ${{ matrix.mode }}"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin ipad-check && git push -q origin HEAD:ipad-check && break; sleep $((RANDOM % 6 + 2)); done

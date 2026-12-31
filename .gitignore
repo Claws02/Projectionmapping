@@ -3,3 +3,4 @@ package-lock.json
 __pycache__/
 # holds your pairing code and projector address
 um361x_bridge.json
+ipad-check/out/
